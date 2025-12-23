@@ -1,0 +1,276 @@
+
+import React, { useState, useEffect } from 'react';
+import { Authorization, Payer, Client } from '../types';
+import { X, Plus, Calendar, Clock, AlertTriangle, ShieldCheck, CheckCircle2, Trash2 } from 'lucide-react';
+
+interface AuthManagerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  client: Client;
+  authorizations: Authorization[];
+  payers: Payer[];
+  onSaveAuth: (auth: Authorization) => void;
+  onDeleteAuth: (id: string) => void;
+}
+
+const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ isOpen, onClose, client, authorizations, payers, onSaveAuth, onDeleteAuth }) => {
+  const [view, setView] = useState<'LIST' | 'FORM'>('LIST');
+  const [editingAuth, setEditingAuth] = useState<Authorization | null>(null);
+
+  // Form State
+  const [payerName, setPayerName] = useState('');
+  const [authNumber, setAuthNumber] = useState('');
+  const [serviceCode, setServiceCode] = useState('97153');
+  const [totalHours, setTotalHours] = useState(0);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [notes, setNotes] = useState('');
+
+  // Group auths by Number for cleaner display
+  const groupedAuths = React.useMemo<Record<string, Authorization[]>>(() => {
+      const groups: Record<string, Authorization[]> = {};
+      authorizations.filter(a => a.clientId === client.id).forEach(auth => {
+          const key = auth.authNumber || 'Ungrouped';
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(auth);
+      });
+      return groups;
+  }, [authorizations, client.id]);
+
+  useEffect(() => {
+      if (editingAuth) {
+          setPayerName(editingAuth.payer);
+          setAuthNumber(editingAuth.authNumber || '');
+          setServiceCode(editingAuth.serviceCode);
+          setTotalHours(editingAuth.totalHours);
+          setStartDate(editingAuth.startDate);
+          setEndDate(editingAuth.endDate);
+          setNotes(editingAuth.notes || '');
+          setView('FORM');
+      } else {
+          // Reset form for new
+          setPayerName(client.policies?.[0]?.payerName || '');
+          setAuthNumber('');
+          setServiceCode('97153');
+          setTotalHours(0);
+          setStartDate(new Date().toISOString().split('T')[0]);
+          setEndDate('');
+          setNotes('');
+      }
+  }, [editingAuth, client, isOpen]);
+
+  const handleSubmit = () => {
+      if (!payerName || !serviceCode || !startDate || !endDate) return;
+
+      const newAuth: Authorization = {
+          id: editingAuth ? editingAuth.id : Math.random().toString(36).substr(2, 9),
+          authNumber: authNumber,
+          clientId: client.id,
+          clientName: client.name,
+          payer: payerName,
+          serviceCode,
+          totalHours,
+          usedHours: editingAuth ? editingAuth.usedHours : 0,
+          startDate,
+          endDate,
+          status: 'ACTIVE', // Simple logic
+          notes
+      };
+      
+      onSaveAuth(newAuth);
+      setView('LIST');
+      setEditingAuth(null);
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col h-[80vh]">
+        
+        <div className="px-6 py-4 border-b border-stone-100 flex justify-between items-center bg-stone-50">
+          <div>
+             <h3 className="font-bold text-lg text-stone-900">Authorization Management</h3>
+             <p className="text-xs text-stone-500">Manage approved units for {client.name}</p>
+          </div>
+          <button onClick={onClose} className="text-stone-400 hover:text-stone-600 transition-colors">
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 bg-warm-gray-10">
+            {view === 'LIST' ? (
+                <div className="space-y-6">
+                    <div className="flex justify-between items-center">
+                        <h4 className="font-bold text-stone-700 text-sm uppercase tracking-wide">Active Authorizations</h4>
+                        <button 
+                            onClick={() => { setEditingAuth(null); setView('FORM'); }}
+                            className="bg-indigo-600 text-white text-xs font-bold px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        >
+                            <Plus size={14} className="mr-1" /> Add New Auth
+                        </button>
+                    </div>
+
+                    {Object.keys(groupedAuths).length === 0 ? (
+                        <div className="text-center py-12 border-2 border-dashed border-stone-200 rounded-xl bg-stone-50/50">
+                            <ShieldCheck size={32} className="mx-auto text-stone-300 mb-2" />
+                            <p className="text-stone-400 text-sm font-bold">No authorizations on file.</p>
+                        </div>
+                    ) : (
+                        Object.entries(groupedAuths).map(([authNum, auths]: [string, Authorization[]]) => (
+                            <div key={authNum} className="bg-white border border-stone-200 rounded-xl shadow-sm overflow-hidden">
+                                <div className="bg-stone-50 px-4 py-3 border-b border-stone-100 flex justify-between items-center">
+                                    <div className="flex items-center space-x-3">
+                                        <div className="bg-white border border-stone-200 p-1.5 rounded-lg">
+                                            <ShieldCheck size={16} className="text-indigo-600" />
+                                        </div>
+                                        <div>
+                                            <h5 className="text-sm font-bold text-stone-800">{authNum === 'Ungrouped' ? 'Individual Auth' : `Auth #${authNum}`}</h5>
+                                            <p className="text-[10px] text-stone-500 font-bold uppercase">{auths[0].payer}</p>
+                                        </div>
+                                    </div>
+                                    <div className="text-xs text-stone-500">
+                                        {new Date(auths[0].startDate).toLocaleDateString()} - {new Date(auths[0].endDate).toLocaleDateString()}
+                                    </div>
+                                </div>
+                                <div className="divide-y divide-stone-100">
+                                    {auths.map(auth => {
+                                        const percent = Math.round((auth.usedHours / auth.totalHours) * 100);
+                                        return (
+                                            <div key={auth.id} className="p-4 flex items-center justify-between hover:bg-stone-50 transition-colors group">
+                                                <div className="flex items-center space-x-4 flex-1">
+                                                    <div className="w-16">
+                                                        <span className="bg-indigo-50 text-indigo-700 px-2 py-1 rounded text-xs font-mono font-bold border border-indigo-100 block text-center">
+                                                            {auth.serviceCode}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <div className="flex items-center justify-between mb-1">
+                                                            <span className="text-xs font-bold text-stone-700">{auth.usedHours.toFixed(1)} / {auth.totalHours} hrs</span>
+                                                            <span className={`text-[10px] font-bold ${percent > 90 ? 'text-red-500' : 'text-emerald-500'}`}>{percent}%</span>
+                                                        </div>
+                                                        <div className="w-full h-1.5 bg-stone-100 rounded-full overflow-hidden">
+                                                            <div className={`h-full rounded-full ${percent > 90 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{width: `${percent}%`}}></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="flex space-x-2 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <button onClick={() => { setEditingAuth(auth); setView('FORM'); }} className="text-xs text-stone-500 hover:text-indigo-600 font-bold underline">Edit</button>
+                                                    <button onClick={() => { if(confirm('Delete?')) onDeleteAuth(auth.id); }} className="text-xs text-stone-500 hover:text-red-600">
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+            ) : (
+                <div className="max-w-2xl mx-auto space-y-6 animate-in slide-in-from-right-4">
+                    <h4 className="text-lg font-bold text-stone-800 border-b border-stone-200 pb-2">
+                        {editingAuth ? 'Edit Authorization Line Item' : 'New Authorization Entry'}
+                    </h4>
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="col-span-2">
+                            <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Payer / Policy</label>
+                            <select 
+                                value={payerName}
+                                onChange={(e) => setPayerName(e.target.value)}
+                                className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
+                            >
+                                <option value="">-- Select Policy --</option>
+                                {client.policies?.map(pol => (
+                                    <option key={pol.id} value={pol.payerName}>{pol.payerName} ({pol.relationship}) - ID: {pol.memberId}</option>
+                                ))}
+                                {/* Fallback if no policies configured yet */}
+                                {!client.policies?.length && <option value="Private">Private Pay (Default)</option>}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Authorization Number</label>
+                            <input 
+                                type="text" 
+                                value={authNumber}
+                                onChange={(e) => setAuthNumber(e.target.value)}
+                                className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
+                                placeholder="e.g. AUTH-12345"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Service Code</label>
+                            <select 
+                                value={serviceCode}
+                                onChange={(e) => setServiceCode(e.target.value)}
+                                className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
+                            >
+                                <option value="97153">97153 - Adaptive Behavior</option>
+                                <option value="97155">97155 - Protocol Mod</option>
+                                <option value="97151">97151 - Assessment</option>
+                                <option value="97156">97156 - Family Guidance</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Total Authorized Hours</label>
+                            <div className="relative">
+                                <Clock size={16} className="absolute left-3 top-3.5 text-stone-400" />
+                                <input 
+                                    type="number" 
+                                    value={totalHours}
+                                    onChange={(e) => setTotalHours(Number(e.target.value))}
+                                    className="w-full pl-10 p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Effective Dates</label>
+                            <div className="flex space-x-2">
+                                <input 
+                                    type="date" 
+                                    value={startDate}
+                                    onChange={(e) => setStartDate(e.target.value)}
+                                    className="w-full p-3 bg-white border border-stone-200 rounded-xl outline-none text-xs"
+                                />
+                                <input 
+                                    type="date" 
+                                    value={endDate}
+                                    onChange={(e) => setEndDate(e.target.value)}
+                                    className="w-full p-3 bg-white border border-stone-200 rounded-xl outline-none text-xs"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="col-span-2">
+                            <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Notes / Limitations</label>
+                            <textarea 
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm h-24 resize-none"
+                                placeholder="e.g. Max 10 hours per week..."
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end space-x-3 pt-4 border-t border-stone-100">
+                        <button onClick={() => setView('LIST')} className="px-4 py-2 text-stone-500 font-bold hover:text-stone-700">Cancel</button>
+                        <button onClick={handleSubmit} className="px-6 py-2 bg-stone-900 text-white font-bold rounded-xl hover:bg-stone-800 transition-colors shadow-lg">
+                            {editingAuth ? 'Update Line Item' : 'Add Line Item'}
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+
+      </div>
+    </div>
+  );
+};
+
+export default AuthManagerModal;

@@ -3,12 +3,14 @@ import React, { useState, useEffect } from 'react';
 import { Client, Authorization, Session, Program, SessionStatus, ClientDocument, BehaviorType, BehaviorLog, Payer } from '../types';
 import { 
   User, Calendar, Shield, Activity, MapPin, Phone, Mail, 
-  Clock, FileText, ChevronRight, Edit3, ArrowLeft, BrainCircuit, Upload, FileCheck, FileWarning, Zap, PlusCircle, AlertCircle, BarChart2, CheckCircle2, Circle, Eye, Archive, Trash2
+  Clock, FileText, ChevronRight, Edit3, ArrowLeft, BrainCircuit, Upload, FileCheck, FileWarning, Zap, PlusCircle, AlertCircle, BarChart2, CheckCircle2, Circle, Eye, Archive, Trash2, Settings
 } from 'lucide-react';
 import { MOCK_DOCUMENTS, MOCK_BEHAVIOR_LOGS } from '../mockData';
 import BehaviorGraph from '../components/BehaviorGraph';
 import SessionDetailModal from '../components/SessionDetailModal';
 import EditClientModal from '../components/EditClientModal';
+import DocumentViewerModal from '../components/DocumentViewerModal';
+import AuthManagerModal from '../components/AuthManagerModal';
 
 interface ClientProfileProps {
   client: Client;
@@ -39,14 +41,22 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
   const [isEditClientOpen, setIsEditClientOpen] = useState(false);
   
-  // Local document state initialized with mock data filtered for this client
+  // Document Management
   const [clientDocs, setClientDocs] = useState<ClientDocument[]>([]);
+  const [selectedDoc, setSelectedDoc] = useState<ClientDocument | null>(null);
+
+  // Auth Management
+  const [isAuthManagerOpen, setIsAuthManagerOpen] = useState(false);
+  const [localAuths, setLocalAuths] = useState<Authorization[]>(authorizations);
 
   useEffect(() => {
       setClientDocs(MOCK_DOCUMENTS.filter(d => d.clientId === client.id));
   }, [client.id]);
 
-  const clientAuths = authorizations.filter(a => a.clientId === client.id);
+  useEffect(() => {
+      setLocalAuths(authorizations.filter(a => a.clientId === client.id));
+  }, [authorizations, client.id]);
+
   // Sort sessions descending for timeline
   const clientSessions = sessions
     .filter(s => s.clientId === client.id)
@@ -69,17 +79,25 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
 
   const handleDocumentAction = (action: 'VIEW' | 'DELETE', doc: ClientDocument) => {
       if (action === 'VIEW') {
-          // Open mock URL (or handle real file blob)
-          if (doc.url === '#') {
-              alert(`Opening document: ${doc.name}\n(In production, this would open the PDF viewer)`);
-          } else {
-              window.open(doc.url, '_blank');
-          }
+          setSelectedDoc(doc);
       } else if (action === 'DELETE') {
           if (confirm(`Are you sure you want to archive "${doc.name}"?`)) {
               setClientDocs(prev => prev.filter(d => d.id !== doc.id));
           }
       }
+  };
+
+  const handleSaveAuth = (newAuth: Authorization) => {
+      // In a real app this would sync up to App.tsx, local update for now
+      if (localAuths.some(a => a.id === newAuth.id)) {
+          setLocalAuths(prev => prev.map(a => a.id === newAuth.id ? newAuth : a));
+      } else {
+          setLocalAuths(prev => [...prev, newAuth]);
+      }
+  };
+
+  const handleDeleteAuth = (id: string) => {
+      setLocalAuths(prev => prev.filter(a => a.id !== id));
   };
 
   return (
@@ -207,14 +225,20 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
                 {/* Authorizations Widget */}
                 <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm">
                     <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide flex items-center">
-                        <Shield size={16} className="mr-2 text-indigo-500" /> Active Authorizations
-                    </h3>
-                    <span className="text-xs font-bold text-stone-400">{client.payerName}</span>
+                        <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide flex items-center">
+                            <Shield size={16} className="mr-2 text-indigo-500" /> Active Authorizations
+                        </h3>
+                        <button 
+                            onClick={() => setIsAuthManagerOpen(true)}
+                            className="text-stone-400 hover:text-indigo-600 transition-colors"
+                            title="Manage Authorizations"
+                        >
+                            <Settings size={16} />
+                        </button>
                     </div>
                     
                     <div className="space-y-4">
-                    {clientAuths.length > 0 ? clientAuths.map(auth => {
+                    {localAuths.length > 0 ? localAuths.map(auth => {
                         const percent = auth.totalHours > 0 ? Math.min(100, Math.round((auth.usedHours / auth.totalHours) * 100)) : 0;
                         const isCritical = percent > 90;
                         return (
@@ -241,7 +265,7 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
                         <div className="text-center py-6 bg-stone-50 rounded-xl border border-dashed border-stone-200">
                             <Shield size={24} className="mx-auto text-stone-300 mb-2" />
                             <p className="text-stone-400 text-sm mb-2">No active authorizations.</p>
-                            <button className="text-indigo-600 text-xs font-bold hover:underline">
+                            <button onClick={() => setIsAuthManagerOpen(true)} className="text-indigo-600 text-xs font-bold hover:underline">
                                 Add Authorization
                             </button>
                         </div>
@@ -487,7 +511,24 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
           />
       )}
 
-      {/* Edit Client Modal */}
+      {selectedDoc && (
+          <DocumentViewerModal 
+            isOpen={!!selectedDoc}
+            onClose={() => setSelectedDoc(null)}
+            document={selectedDoc}
+          />
+      )}
+
+      <AuthManagerModal 
+        isOpen={isAuthManagerOpen}
+        onClose={() => setIsAuthManagerOpen(false)}
+        client={client}
+        authorizations={localAuths}
+        payers={payers}
+        onSaveAuth={handleSaveAuth}
+        onDeleteAuth={handleDeleteAuth}
+      />
+
       <EditClientModal 
         isOpen={isEditClientOpen}
         onClose={() => setIsEditClientOpen(false)}

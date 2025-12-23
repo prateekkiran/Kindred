@@ -34,6 +34,18 @@ export enum TargetType {
   FREQUENCY = 'FREQUENCY'
 }
 
+export interface InsurancePolicy {
+  id: string;
+  payerId: string;
+  payerName: string;
+  memberId: string;
+  groupNumber?: string;
+  relationship: 'PRIMARY' | 'SECONDARY' | 'TERTIARY';
+  startDate: string;
+  endDate?: string;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
 export interface Client {
   id: string;
   name: string;
@@ -47,8 +59,9 @@ export interface Client {
   icd10?: string;
   authorizedHours: number;
   usedHours: number;
-  payerName: string; // Linked to Payer.name
-  payerId?: string; // Linked to Payer.id
+  payerName: string; // Legacy support (Primary Payer Name)
+  payerId?: string; // Legacy support
+  policies: InsurancePolicy[]; // New: Multiple Payers support
   intakeDate?: string;
   status: 'ACTIVE' | 'WAITLIST' | 'ONBOARDING' | 'INACTIVE';
   avatarUrl?: string;
@@ -62,6 +75,7 @@ export interface ClientDocument {
   uploadDate: string;
   status: 'VALID' | 'EXPIRED' | 'PENDING_REVIEW';
   url: string;
+  contentPreview?: string; // Mock content text
 }
 
 export interface MasteryCriteria {
@@ -270,6 +284,7 @@ export interface Payer {
 // Compliance & Authorization Types
 export interface Authorization {
   id: string;
+  authNumber?: string; // The insurance auth # (grouping key)
   clientId: string;
   clientName: string;
   payer: string;
@@ -279,6 +294,7 @@ export interface Authorization {
   startDate: string;
   endDate: string;
   status: 'ACTIVE' | 'WARNING' | 'EXPIRED' | 'EXHAUSTED';
+  notes?: string;
 }
 
 export interface EVVLog {

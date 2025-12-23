@@ -17,8 +17,11 @@ export const MOCK_CLIENTS: Client[] = [
     icd10: 'F84.0',
     authorizedHours: 20, 
     usedHours: 12, 
-    payerName: 'BlueCross',
-    payerId: 'p1', 
+    payerName: 'BlueCross', // Legacy ref
+    payerId: 'p1', // Legacy ref
+    policies: [
+        { id: 'pol1', payerId: 'p1', payerName: 'BlueCross BlueShield', memberId: 'XJY123456789', relationship: 'PRIMARY', startDate: '2023-01-01', status: 'ACTIVE' }
+    ],
     intakeDate: '2023-01-15',
     status: 'ACTIVE',
     avatarUrl: 'https://i.pravatar.cc/150?u=1' 
@@ -38,6 +41,9 @@ export const MOCK_CLIENTS: Client[] = [
     usedHours: 14, 
     payerName: 'Medicaid',
     payerId: 'p2', 
+    policies: [
+        { id: 'pol2', payerId: 'p2', payerName: 'Medicaid', memberId: 'MED987654321', relationship: 'PRIMARY', startDate: '2023-03-01', status: 'ACTIVE' }
+    ],
     intakeDate: '2023-03-10',
     status: 'ACTIVE',
     avatarUrl: 'https://i.pravatar.cc/150?u=2' 
@@ -57,6 +63,9 @@ export const MOCK_CLIENTS: Client[] = [
     usedHours: 10, 
     payerName: 'UnitedHealth',
     payerId: 'p3', 
+    policies: [
+        { id: 'pol3', payerId: 'p3', payerName: 'UnitedHealth', memberId: 'UHC555666777', relationship: 'PRIMARY', startDate: '2023-06-01', status: 'ACTIVE' }
+    ],
     intakeDate: '2023-06-01',
     status: 'ACTIVE',
     avatarUrl: 'https://i.pravatar.cc/150?u=3' 
@@ -112,7 +121,21 @@ export const MOCK_DOCUMENTS: ClientDocument[] = [
     type: 'CLINICAL',
     uploadDate: '2023-01-10',
     status: 'VALID',
-    url: '#'
+    url: '#',
+    contentPreview: `
+DIAGNOSTIC ASSESSMENT REPORT
+Patient: Liam J.
+DOB: 05/14/2016
+Date of Eval: 01/10/2023
+
+DIAGNOSIS:
+F84.0 Autism Spectrum Disorder, Level 2
+Requiring substantial support.
+
+CLINICAL SUMMARY:
+Liam presents with deficits in social-emotional reciprocity...
+[Rest of mock clinical content...]
+    `
   },
   {
     id: 'd2',
@@ -121,7 +144,8 @@ export const MOCK_DOCUMENTS: ClientDocument[] = [
     type: 'INSURANCE',
     uploadDate: '2023-01-15',
     status: 'VALID',
-    url: '#'
+    url: '#',
+    contentPreview: '[IMAGE PLACEHOLDER: BlueCross Card, Member ID XJY123...]'
   },
   {
     id: 'd3',
@@ -130,7 +154,8 @@ export const MOCK_DOCUMENTS: ClientDocument[] = [
     type: 'LEGAL',
     uploadDate: '2022-12-20',
     status: 'EXPIRED',
-    url: '#'
+    url: '#',
+    contentPreview: 'I, Sarah Jenkins, guardian of Liam J., hereby consent to behavioral health services...'
   },
   {
     id: 'd4',
@@ -139,7 +164,8 @@ export const MOCK_DOCUMENTS: ClientDocument[] = [
     type: 'CLINICAL',
     uploadDate: '2024-02-01',
     status: 'VALID',
-    url: '#'
+    url: '#',
+    contentPreview: 'INDIVIDUALIZED EDUCATION PROGRAM (IEP)\nStudent: Emma S.\nSchool Year: 2024-2025\n\nGOALS:\n1. Communication...'
   }
 ];
 
@@ -301,6 +327,7 @@ export const MOCK_PROGRAMS: Program[] = [
     }
 ];
 
+// ... (Rest of mock data: Behaviours, Sessions, Claims etc.)
 // Historical Behavior Logs for Graphing
 const generateBehaviorLogs = (behaviorId: string, days: number): BehaviorLog[] => {
     const logs: BehaviorLog[] = [];
@@ -347,7 +374,6 @@ const ONE_HOUR_FROM_NOW = new Date(NOW.getTime() + 3600000);
 const TWO_HOURS_FROM_NOW = new Date(NOW.getTime() + 7200000);
 
 // --- NEW HELPER FOR ANALYTICS ---
-// Generates 30 days of past sessions with varying behaviors for insights
 export const generateHistoricalSessions = (): Session[] => {
     const sessions: Session[] = [];
     const past30Days = new Date();
@@ -357,34 +383,31 @@ export const generateHistoricalSessions = (): Session[] => {
         const currentDate = new Date(past30Days);
         currentDate.setDate(currentDate.getDate() + i);
         
-        // Randomly skip Sundays
         if (currentDate.getDay() === 0) continue;
 
-        // Morning Session
         const amSessionDate = new Date(currentDate);
         amSessionDate.setHours(9, 0, 0, 0);
         
         const amLogs: BehaviorLog[] = [];
-        // Simulate behavior spike on Mondays
         const isMonday = amSessionDate.getDay() === 1;
         const behaviorCount = isMonday ? Math.floor(Math.random() * 5) + 3 : Math.floor(Math.random() * 2);
         
         for (let j = 0; j < behaviorCount; j++) {
             amLogs.push({
                 id: `gen_bl_${i}_${j}`,
-                behaviorId: Math.random() > 0.5 ? 'b1' : 'b2', // Tantrum vs Aggression
-                timestamp: amSessionDate.getTime() + (Math.random() * 7200000), // Random time within 2h session
+                behaviorId: Math.random() > 0.5 ? 'b1' : 'b2',
+                timestamp: amSessionDate.getTime() + (Math.random() * 7200000),
                 value: Math.floor(Math.random() * 5) + 1,
-                intensity: isMonday ? Math.floor(Math.random() * 4) + 6 : Math.floor(Math.random() * 3) + 1, // Higher intensity on Mondays
+                intensity: isMonday ? Math.floor(Math.random() * 4) + 6 : Math.floor(Math.random() * 3) + 1,
                 note: 'Generated historical log'
             });
         }
 
         sessions.push({
             id: `gen_sess_am_${i}`,
-            clientId: '1', // Liam
+            clientId: '1', 
             clientName: 'Liam J.',
-            staffId: 'st1', // Sarah
+            staffId: 'st1', 
             startTime: amSessionDate.toISOString(),
             durationMinutes: 120,
             status: SessionStatus.COMPLETED,
@@ -408,7 +431,7 @@ export const MOCK_SESSIONS: Session[] = [
     clientId: '1',
     clientName: 'Liam J.',
     staffId: 'st1',
-    startTime: NOW.toISOString(), // Start NOW
+    startTime: NOW.toISOString(), 
     durationMinutes: 120,
     status: SessionStatus.IN_PROGRESS,
     notes: 'Client arrived happy. Transitioned well to table time.',
@@ -419,7 +442,7 @@ export const MOCK_SESSIONS: Session[] = [
     behaviorLogs: [],
     isSupervised: false,
     signedByBCBA: false,
-    paidAmount: 0, // Init
+    paidAmount: 0,
     serviceCode: '97153'
   },
   {
@@ -431,14 +454,14 @@ export const MOCK_SESSIONS: Session[] = [
     durationMinutes: 90,
     status: SessionStatus.SCHEDULED,
     notes: 'Pending session note...',
-    burnoutRiskScore: 85, // High risk
-    travelMinutes: 45, // High travel
+    burnoutRiskScore: 85, 
+    travelMinutes: 45, 
     targets: MOCK_PROGRAMS.filter(p => p.clientId === '2').flatMap(p => p.targets),
     behaviors: EmmaBehaviors,
     behaviorLogs: [],
     isSupervised: true,
     signedByBCBA: false,
-    paidAmount: 0, // Init
+    paidAmount: 0, 
     serviceCode: '97153'
   },
   {
@@ -457,7 +480,7 @@ export const MOCK_SESSIONS: Session[] = [
     behaviorLogs: [],
     isSupervised: false,
     signedByBCBA: false,
-    paidAmount: 0, // Init
+    paidAmount: 0, 
     serviceCode: '97155'
   },
   {
@@ -476,7 +499,7 @@ export const MOCK_SESSIONS: Session[] = [
       behaviorLogs: [],
       isSupervised: true,
       signedByBCBA: true,
-      paidAmount: 0 // Init
+      paidAmount: 0
   },
   {
       id: 's_prev_2',
@@ -494,17 +517,16 @@ export const MOCK_SESSIONS: Session[] = [
       behaviorLogs: [],
       isSupervised: false,
       signedByBCBA: false,
-      paidAmount: 0 // Init
+      paidAmount: 0
   }
 ];
 
-// ... (Rest of existing mock data)
 export const MOCK_CLAIMS: Claim[] = [
   {
     id: 'c1',
     sessionId: 's_old_1',
     clientName: 'Liam J.',
-    dateOfService: new Date(Date.now() - 604800000).toISOString(), // 1 week ago
+    dateOfService: new Date(Date.now() - 604800000).toISOString(), 
     amount: 180.00,
     paidAmount: 180.00,
     status: ClaimStatus.PAID,
@@ -517,7 +539,7 @@ export const MOCK_CLAIMS: Claim[] = [
     id: 'c2',
     sessionId: 's_old_2',
     clientName: 'Emma S.',
-    dateOfService: new Date(Date.now() - 259200000).toISOString(), // 3 days ago
+    dateOfService: new Date(Date.now() - 259200000).toISOString(), 
     amount: 225.50,
     paidAmount: 0,
     status: ClaimStatus.DRAFT,
@@ -529,7 +551,7 @@ export const MOCK_CLAIMS: Claim[] = [
     id: 'c3',
     sessionId: 's_old_3',
     clientName: 'Noah B.',
-    dateOfService: new Date(Date.now() - 172800000).toISOString(), // 2 days ago
+    dateOfService: new Date(Date.now() - 172800000).toISOString(), 
     amount: 140.00,
     paidAmount: 0,
     status: ClaimStatus.NEEDS_FIX,
@@ -544,7 +566,7 @@ export const MOCK_CLAIMS: Claim[] = [
     id: 'c4',
     sessionId: 's_old_4',
     clientName: 'Liam J.',
-    dateOfService: new Date(Date.now() - 864000000).toISOString(), // 10 days ago
+    dateOfService: new Date(Date.now() - 864000000).toISOString(), 
     amount: 210.00,
     paidAmount: 0,
     status: ClaimStatus.DENIED,
@@ -564,7 +586,7 @@ export const MOCK_CLAIMS: Claim[] = [
     id: 'c5',
     sessionId: 's_old_5',
     clientName: 'Liam J.',
-    dateOfService: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(), // 40 days ago
+    dateOfService: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(), 
     amount: 195.00,
     paidAmount: 0,
     status: ClaimStatus.SUBMITTED,
@@ -578,6 +600,7 @@ export const MOCK_CLAIMS: Claim[] = [
 export const MOCK_AUTHORIZATIONS: Authorization[] = [
   {
     id: 'a1',
+    authNumber: 'AUTH-1001',
     clientId: '1',
     clientName: 'Liam J.',
     payer: 'BlueCross',
@@ -589,7 +612,21 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     status: 'ACTIVE'
   },
   {
+    id: 'a1_sup',
+    authNumber: 'AUTH-1001',
+    clientId: '1',
+    clientName: 'Liam J.',
+    payer: 'BlueCross',
+    serviceCode: '97155',
+    totalHours: 40,
+    usedHours: 5,
+    startDate: '2023-10-01',
+    endDate: '2024-04-01',
+    status: 'ACTIVE'
+  },
+  {
     id: 'a2',
+    authNumber: 'AUTH-2002',
     clientId: '2',
     clientName: 'Emma S.',
     payer: 'Medicaid',
@@ -602,6 +639,7 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
   },
   {
     id: 'a3',
+    authNumber: 'AUTH-3003',
     clientId: '3',
     clientName: 'Noah B.',
     payer: 'UnitedHealth',

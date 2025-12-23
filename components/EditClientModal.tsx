@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
-import { Client, Payer } from '../types';
-import { X, Save, User, Phone, MapPin, Activity, Mail, Shield } from 'lucide-react';
+import { Client, Payer, InsurancePolicy } from '../types';
+import { X, Save, User, Phone, MapPin, Activity, Mail, Shield, Plus, Trash2 } from 'lucide-react';
 
 interface EditClientModalProps {
   isOpen: boolean;
@@ -24,12 +24,45 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const handlePayerChange = (payerName: string) => {
-      const selectedPayer = payers.find(p => p.name === payerName);
+  // --- Policy Management ---
+  const handleAddPolicy = () => {
+      const newPolicy: InsurancePolicy = {
+          id: Math.random().toString(36).substr(2, 9),
+          payerId: '',
+          payerName: '',
+          memberId: '',
+          relationship: formData.policies?.length > 0 ? 'SECONDARY' : 'PRIMARY',
+          startDate: new Date().toISOString().split('T')[0],
+          status: 'ACTIVE'
+      };
       setFormData(prev => ({
           ...prev,
-          payerName: payerName,
-          payerId: selectedPayer?.id
+          policies: [...(prev.policies || []), newPolicy]
+      }));
+  };
+
+  const handleUpdatePolicy = (id: string, field: keyof InsurancePolicy, value: any) => {
+      setFormData(prev => ({
+          ...prev,
+          policies: prev.policies.map(p => {
+              if (p.id === id) {
+                  const updates: Partial<InsurancePolicy> = { [field]: value };
+                  // Auto-fill payer name if ID changes
+                  if (field === 'payerId') {
+                      const selectedPayer = payers.find(x => x.id === value);
+                      if (selectedPayer) updates.payerName = selectedPayer.name;
+                  }
+                  return { ...p, ...updates };
+              }
+              return p;
+          })
+      }));
+  };
+
+  const handleRemovePolicy = (id: string) => {
+      setFormData(prev => ({
+          ...prev,
+          policies: prev.policies.filter(p => p.id !== id)
       }));
   };
 
@@ -54,10 +87,10 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 bg-warm-gray-10">
+        <div className="flex-1 overflow-y-auto p-6 bg-warm-gray-10 space-y-8">
             
             {/* Demographics Section */}
-            <div className="space-y-4 mb-6">
+            <div className="space-y-4">
                 <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wide flex items-center">
                     <User size={14} className="mr-1.5"/> Demographics
                 </h4>
@@ -93,7 +126,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
             </div>
 
             {/* Contact Section */}
-            <div className="space-y-4 mb-6">
+            <div className="space-y-4">
                 <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wide flex items-center">
                     <Phone size={14} className="mr-1.5"/> Contact & Location
                 </h4>
@@ -137,10 +170,78 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
                 </div>
             </div>
 
+            {/* Insurance & Funding Section (New Multi-Payer Logic) */}
+            <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                    <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wide flex items-center">
+                        <Shield size={14} className="mr-1.5"/> Insurance Policies
+                    </h4>
+                    <button onClick={handleAddPolicy} className="text-xs font-bold text-indigo-600 flex items-center hover:bg-indigo-50 px-2 py-1 rounded transition-colors">
+                        <Plus size={12} className="mr-1" /> Add Policy
+                    </button>
+                </div>
+                
+                <div className="space-y-3">
+                    {formData.policies && formData.policies.length > 0 ? (
+                        formData.policies.map((policy, idx) => (
+                            <div key={policy.id} className="p-4 bg-white border border-stone-200 rounded-xl shadow-sm relative group">
+                                <button 
+                                    onClick={() => handleRemovePolicy(policy.id)}
+                                    className="absolute top-2 right-2 text-stone-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                                
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="col-span-2">
+                                        <label className="block text-[10px] font-bold text-stone-400 uppercase mb-1">Payer</label>
+                                        <select 
+                                            value={policy.payerId}
+                                            onChange={e => handleUpdatePolicy(policy.id, 'payerId', e.target.value)}
+                                            className="w-full p-2 bg-stone-50 border border-stone-200 rounded-lg text-sm font-bold"
+                                        >
+                                            <option value="">-- Select Payer --</option>
+                                            {payers.map(p => (
+                                                <option key={p.id} value={p.id}>{p.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-stone-400 uppercase mb-1">Member ID</label>
+                                        <input 
+                                            type="text" 
+                                            value={policy.memberId}
+                                            onChange={e => handleUpdatePolicy(policy.id, 'memberId', e.target.value)}
+                                            className="w-full p-2 bg-stone-50 border border-stone-200 rounded-lg text-sm font-mono"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-stone-400 uppercase mb-1">Coverage</label>
+                                        <select 
+                                            value={policy.relationship}
+                                            onChange={e => handleUpdatePolicy(policy.id, 'relationship', e.target.value)}
+                                            className="w-full p-2 bg-stone-50 border border-stone-200 rounded-lg text-sm font-bold"
+                                        >
+                                            <option value="PRIMARY">Primary</option>
+                                            <option value="SECONDARY">Secondary</option>
+                                            <option value="TERTIARY">Tertiary</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <div className="text-center py-4 bg-stone-50 rounded-xl border border-dashed border-stone-200 text-stone-400 text-sm">
+                            No insurance policies on file.
+                        </div>
+                    )}
+                </div>
+            </div>
+
             {/* Clinical Section */}
             <div className="space-y-4">
                 <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wide flex items-center">
-                    <Activity size={14} className="mr-1.5"/> Clinical & Billing
+                    <Activity size={14} className="mr-1.5"/> Clinical Data
                 </h4>
                 <div className="grid grid-cols-2 gap-4">
                     <div>
@@ -160,26 +261,6 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
                             onChange={e => handleChange('icd10', e.target.value)}
                             className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
                         />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Payer</label>
-                        <div className="relative">
-                            <Shield size={16} className="absolute left-3 top-3.5 text-stone-400" />
-                            <select 
-                                value={formData.payerName}
-                                onChange={e => handlePayerChange(e.target.value)}
-                                className="w-full pl-10 p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm appearance-none"
-                            >
-                                <option value="">-- Select Payer --</option>
-                                {payers.map(p => (
-                                    <option key={p.id} value={p.name}>{p.name}</option>
-                                ))}
-                                {/* Fallback for existing data that might not be in the list yet */}
-                                {!payers.find(p => p.name === formData.payerName) && formData.payerName && (
-                                    <option value={formData.payerName}>{formData.payerName}</option>
-                                )}
-                            </select>
-                        </div>
                     </div>
                     <div>
                         <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Status</label>
