@@ -1,0 +1,256 @@
+
+import React, { useState, useEffect } from 'react';
+import { Session, Staff, Unavailability } from '../types';
+import { Clock, MapPin, Coffee, AlertOctagon, Copy } from 'lucide-react';
+
+interface WeekViewProps {
+  currentDate: Date;
+  sessions: Session[];
+  unavailability?: Unavailability[];
+  staffList: Staff[];
+  selectedStaffId: string;
+  onSessionClick: (session: Session) => void;
+  onEmptySlotClick?: (date: Date, time: string, staffId: string) => void;
+  onCopy?: (session: Session) => void;
+}
+
+const WeekView: React.FC<WeekViewProps> = ({ 
+    currentDate, 
+    sessions, 
+    unavailability = [], 
+    staffList, 
+    selectedStaffId, 
+    onSessionClick,
+    onEmptySlotClick,
+    onCopy
+}) => {
+  const staff = staffList.find(s => s.id === selectedStaffId);
+  const [now, setNow] = useState(new Date());
+
+  // Update "Now" line every minute
+  useEffect(() => {
+      const interval = setInterval(() => setNow(new Date()), 60000);
+      return () => clearInterval(interval);
+  }, []);
+
+  const getWeekDates = (baseDate: Date) => {
+    const dates = [];
+    const curr = new Date(baseDate); 
+    const first = curr.getDate() - curr.getDay() + 1; // Start Monday
+    // Adjust if Sunday (0) to get previous Monday
+    const startOffset = curr.getDay() === 0 ? -6 : 1; 
+    const monday = new Date(curr.setDate(curr.getDate() - curr.getDay() + startOffset));
+
+    for(let i = 0; i < 5; i++) {
+        const next = new Date(monday);
+        next.setDate(monday.getDate() + i);
+        dates.push(next);
+    }
+    return dates;
+  };
+
+  const weekDates = getWeekDates(currentDate);
+  const hours = Array.from({ length: 11 }, (_, i) => 8 + i);
+
+  const getStyle = (startStr: string, durationMinutes: number) => {
+      const start = new Date(startStr);
+      const startHour = start.getHours();
+      const startMin = start.getMinutes();
+      const topOffset = ((startHour - 8) * 60 + startMin) * 1.5;
+      const height = durationMinutes * 1.5;
+      return { top: `${topOffset}px`, height: `${height}px` };
+  };
+
+  const getGapStyle = (prevSession: Session, nextSession: Session) => {
+      const prevEnd = new Date(prevSession.startTime).getTime() + prevSession.durationMinutes * 60000;
+      const nextStart = new Date(nextSession.startTime).getTime();
+      const gapMinutes = (nextStart - prevEnd) / 60000;
+      if (gapMinutes <= 0) return null;
+      
+      const prevEndHour = new Date(prevEnd).getHours();
+      const prevEndMin = new Date(prevEnd).getMinutes();
+      const topOffset = ((prevEndHour - 8) * 60 + prevEndMin) * 1.5;
+      const height = gapMinutes * 1.5;
+
+      return {
+          top: `${topOffset}px`,
+          height: `${height}px`,
+          isTight: gapMinutes < 30,
+          minutes: Math.round(gapMinutes)
+      };
+  };
+
+  const handleSlotClick = (e: React.MouseEvent<HTMLDivElement>, date: Date) => {
+      if (!onEmptySlotClick || !staff) return;
+      
+      // Calculate time based on click position
+      const rect = e.currentTarget.getBoundingClientRect();
+      const offsetY = e.clientY - rect.top;
+      
+      // 90px per hour (from CSS below)
+      // 1.5px per minute
+      const minutesFrom8AM = offsetY / 1.5;
+      const hour = 8 + Math.floor(minutesFrom8AM / 60);
+      const minute = Math.floor(minutesFrom8AM % 60);
+      
+      // Round to nearest 15 mins
+      const roundedMinute = Math.round(minute / 15) * 15;
+      
+      const timeString = `${hour.toString().padStart(2, '0')}:${roundedMinute === 60 ? '00' : roundedMinute.toString().padStart(2, '0')}`;
+      
+      // Handle hour overflow
+      const finalTime = roundedMinute === 60 
+        ? `${(hour + 1).toString().padStart(2, '0')}:00` 
+        : timeString;
+
+      onEmptySlotClick(date, finalTime, staff.id);
+  };
+
+  const CurrentTimeLine = () => {
+      const currentHour = now.getHours();
+      if (currentHour < 8 || currentHour > 18) return null; // Only show during work hours
+      
+      const minutes = now.getMinutes();
+      const topOffset = ((currentHour - 8) * 60 + minutes) * 1.5;
+      
+      return (
+          <div 
+            className="absolute left-0 right-0 border-t-2 border-red-500 z-50 pointer-events-none flex items-center"
+            style={{ top: `${topOffset}px` }}
+          >
+              <div className="w-2 h-2 bg-red-500 rounded-full -ml-1"></div>
+          </div>
+      );
+  };
+
+  if (!staff) {
+      return (
+          <div className="h-[600px] flex items-center justify-center bg-stone-50 rounded-xl border border-dashed border-stone-300">
+              <p className="text-stone-400 font-bold">Please select a staff member to view their week.</p>
+          </div>
+      );
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-[700px]">
+        <div className="flex border-b border-stone-100 bg-stone-50">
+            <div className="w-16 border-r border-stone-100 p-4 text-xs font-bold text-stone-400">GMT</div>
+            {weekDates.map(date => (
+                <div key={date.toISOString()} className="flex-1 p-3 text-center border-r border-stone-100 last:border-r-0">
+                    <div className="text-xs font-bold text-stone-500 uppercase">{date.toLocaleDateString('en-US', { weekday: 'short' })}</div>
+                    <div className={`text-lg font-bold ${date.getDate() === new Date().getDate() ? 'text-indigo-600 bg-indigo-50 rounded-full w-8 h-8 flex items-center justify-center mx-auto' : 'text-stone-800'}`}>
+                        {date.getDate()}
+                    </div>
+                </div>
+            ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto relative">
+            <div className="flex h-[1000px] relative">
+                <div className="w-16 border-r border-stone-100 bg-stone-50">
+                    {hours.map(hour => (
+                        <div key={hour} className="h-[90px] border-b border-stone-100 text-[10px] font-bold text-stone-400 p-2 text-right">
+                            {hour > 12 ? hour - 12 : hour} {hour >= 12 ? 'PM' : 'AM'}
+                        </div>
+                    ))}
+                </div>
+
+                {weekDates.map(date => {
+                    const isToday = date.getDate() === now.getDate() && date.getMonth() === now.getMonth();
+                    
+                    const daySessions = sessions.filter(s => {
+                        const sDate = new Date(s.startTime);
+                        return sDate.getDate() === date.getDate() && sDate.getMonth() === date.getMonth() && s.staffId === staff.id;
+                    }).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+
+                    const dayBlocks = unavailability.filter(u => {
+                        const uDate = new Date(u.startTime);
+                        return uDate.getDate() === date.getDate() && uDate.getMonth() === date.getMonth() && u.staffId === staff.id;
+                    });
+
+                    return (
+                        <div 
+                            key={date.toISOString()} 
+                            className="flex-1 border-r border-stone-100 relative group bg-[linear-gradient(rgba(0,0,0,0.02)_1px,transparent_1px)] bg-[length:100%_90px] hover:bg-stone-50/50 cursor-pointer"
+                            onClick={(e) => handleSlotClick(e, date)}
+                        >
+                            {isToday && <CurrentTimeLine />}
+                            
+                            {dayBlocks.map(block => {
+                                const duration = (new Date(block.endTime).getTime() - new Date(block.startTime).getTime()) / 60000;
+                                return (
+                                    <div 
+                                        key={block.id}
+                                        className="absolute left-0 right-0 bg-stone-100 border border-stone-200 z-0 flex items-center justify-center text-stone-400 opacity-80 pointer-events-none"
+                                        style={{ ...getStyle(block.startTime, duration), backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 5px, #e7e5e4 5px, #e7e5e4 10px)' }}
+                                    >
+                                        <div className="bg-white/80 px-2 py-1 rounded text-[10px] font-bold uppercase flex items-center">
+                                            {block.type === 'LUNCH' ? <Coffee size={10} className="mr-1"/> : <AlertOctagon size={10} className="mr-1"/>}
+                                            {block.type}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+
+                            {daySessions.map((session, idx) => {
+                                let gapVisual = null;
+                                if (idx < daySessions.length - 1) {
+                                    const nextSession = daySessions[idx + 1];
+                                    const style = getGapStyle(session, nextSession);
+                                    if (style) {
+                                        gapVisual = (
+                                            <div className={`absolute left-1/2 -translate-x-1/2 w-0.5 border-l-2 border-dashed flex items-center justify-center z-0 ${style.isTight ? 'border-amber-300' : 'border-stone-300'}`} style={{ top: style.top, height: style.height }}>
+                                                <div className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap ${style.isTight ? 'bg-amber-100 text-amber-700' : 'bg-stone-100 text-stone-500'}`}>
+                                                    <span className="flex items-center"><MapPin size={8} className="mr-1"/> {style.minutes}m drive</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+                                }
+
+                                const isCompleted = session.status === 'COMPLETED';
+                                const isCancelled = session.status === 'CANCELLED';
+
+                                return (
+                                    <React.Fragment key={session.id}>
+                                        <div 
+                                            onClick={(e) => { e.stopPropagation(); onSessionClick(session); }}
+                                            className={`absolute left-1 right-1 rounded-lg border-l-4 p-2 text-xs cursor-pointer hover:shadow-md transition-all z-10 flex flex-col justify-center group/card
+                                                ${isCancelled ? 'bg-stone-100 border-stone-300 opacity-60' : 
+                                                  isCompleted ? 'bg-emerald-50 border-emerald-500 text-emerald-900' : 
+                                                  'bg-indigo-50 border-indigo-500 text-indigo-900'}
+                                            `}
+                                            style={getStyle(session.startTime, session.durationMinutes)}
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <div className={`font-bold truncate ${isCancelled && 'line-through'}`}>{session.clientName}</div>
+                                                {onCopy && (
+                                                    <button 
+                                                        onClick={(e) => { e.stopPropagation(); onCopy(session); }}
+                                                        className="hidden group-hover/card:block bg-white/50 hover:bg-white rounded p-0.5 text-indigo-700"
+                                                        title="Copy Session"
+                                                    >
+                                                        <Copy size={10} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center opacity-80 text-[10px]">
+                                                <Clock size={10} className="mr-1" />
+                                                {new Date(session.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                            </div>
+                                            {session.seriesId && <div className="absolute top-1 right-1 w-2 h-2 bg-indigo-300 rounded-full" />}
+                                        </div>
+                                        {gapVisual}
+                                    </React.Fragment>
+                                );
+                            })}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    </div>
+  );
+};
+
+export default WeekView;
