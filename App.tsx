@@ -363,6 +363,10 @@ const App: React.FC = () => {
       setIsNewClientOpen(false);
   };
 
+  const handleUpdateClient = (updatedClient: Client) => {
+      setClients(prev => prev.map(c => c.id === updatedClient.id ? updatedClient : c));
+  };
+
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
   const renderContent = () => {
@@ -386,9 +390,11 @@ const App: React.FC = () => {
                 sessions={sessions}
                 programs={programs}
                 behaviorLogs={behaviorLogs}
+                payers={payers} // Pass Payers
                 onBack={() => { setSelectedClientId(null); setViewMode('LIST'); }} 
                 onEditProgram={() => setViewMode('PROGRAM')}
                 onScheduleSession={() => { setAddSessionPrefill({clientId: client.id}); setIsAddSessionOpen(true); }}
+                onUpdateClient={handleUpdateClient}
              />;
           }
        }

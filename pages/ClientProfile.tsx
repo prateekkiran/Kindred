@@ -1,13 +1,14 @@
 
-import React, { useState } from 'react';
-import { Client, Authorization, Session, Program, SessionStatus, ClientDocument, BehaviorType, BehaviorLog } from '../types';
+import React, { useState, useEffect } from 'react';
+import { Client, Authorization, Session, Program, SessionStatus, ClientDocument, BehaviorType, BehaviorLog, Payer } from '../types';
 import { 
   User, Calendar, Shield, Activity, MapPin, Phone, Mail, 
-  Clock, FileText, ChevronRight, Edit3, ArrowLeft, BrainCircuit, Upload, FileCheck, FileWarning, Zap, PlusCircle, AlertCircle, BarChart2, CheckCircle2, Circle
+  Clock, FileText, ChevronRight, Edit3, ArrowLeft, BrainCircuit, Upload, FileCheck, FileWarning, Zap, PlusCircle, AlertCircle, BarChart2, CheckCircle2, Circle, Eye, Archive, Trash2
 } from 'lucide-react';
 import { MOCK_DOCUMENTS, MOCK_BEHAVIOR_LOGS } from '../mockData';
 import BehaviorGraph from '../components/BehaviorGraph';
 import SessionDetailModal from '../components/SessionDetailModal';
+import EditClientModal from '../components/EditClientModal';
 
 interface ClientProfileProps {
   client: Client;
@@ -15,9 +16,11 @@ interface ClientProfileProps {
   sessions: Session[];
   programs: Program[];
   behaviorLogs?: BehaviorLog[]; // Dynamic logs
+  payers: Payer[];
   onBack: () => void;
   onEditProgram: () => void;
   onScheduleSession: () => void;
+  onUpdateClient: (updatedClient: Client) => void;
 }
 
 const ClientProfile: React.FC<ClientProfileProps> = ({ 
@@ -26,13 +29,23 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   sessions,
   programs,
   behaviorLogs = [],
+  payers,
   onBack, 
   onEditProgram,
-  onScheduleSession
+  onScheduleSession,
+  onUpdateClient
 }) => {
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'DOCUMENTS' | 'BEHAVIOR'>('OVERVIEW');
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
+  const [isEditClientOpen, setIsEditClientOpen] = useState(false);
   
+  // Local document state initialized with mock data filtered for this client
+  const [clientDocs, setClientDocs] = useState<ClientDocument[]>([]);
+
+  useEffect(() => {
+      setClientDocs(MOCK_DOCUMENTS.filter(d => d.clientId === client.id));
+  }, [client.id]);
+
   const clientAuths = authorizations.filter(a => a.clientId === client.id);
   // Sort sessions descending for timeline
   const clientSessions = sessions
@@ -40,7 +53,6 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
     .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
   
   const clientPrograms = programs.filter(p => p.clientId === client.id);
-  const clientDocs = MOCK_DOCUMENTS.filter(d => d.clientId === client.id);
   
   // Combine MOCK logs with DYNAMIC logs if available
   const baseLogs = client.id === '1' ? MOCK_BEHAVIOR_LOGS : [];
@@ -53,6 +65,21 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
       case 'ONBOARDING': return 'bg-blue-100 text-blue-700';
       default: return 'bg-stone-100 text-stone-600';
     }
+  };
+
+  const handleDocumentAction = (action: 'VIEW' | 'DELETE', doc: ClientDocument) => {
+      if (action === 'VIEW') {
+          // Open mock URL (or handle real file blob)
+          if (doc.url === '#') {
+              alert(`Opening document: ${doc.name}\n(In production, this would open the PDF viewer)`);
+          } else {
+              window.open(doc.url, '_blank');
+          }
+      } else if (action === 'DELETE') {
+          if (confirm(`Are you sure you want to archive "${doc.name}"?`)) {
+              setClientDocs(prev => prev.filter(d => d.id !== doc.id));
+          }
+      }
   };
 
   return (
@@ -104,7 +131,11 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
              >
                <BrainCircuit size={18} className="mr-2" /> Program
              </button>
-             <button className="p-2.5 border border-stone-200 rounded-xl text-stone-500 hover:bg-stone-50 hover:text-stone-800 transition-colors">
+             <button 
+                onClick={() => setIsEditClientOpen(true)}
+                className="p-2.5 border border-stone-200 rounded-xl text-stone-500 hover:bg-stone-50 hover:text-stone-800 transition-colors"
+                title="Edit Client Profile"
+             >
                <Edit3 size={18} />
              </button>
           </div>
@@ -389,21 +420,21 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {clientDocs.map(doc => (
+                    {clientDocs.length > 0 ? clientDocs.map(doc => (
                         <div key={doc.id} className="bg-white p-5 rounded-xl border border-stone-200 shadow-sm flex items-start justify-between group hover:border-indigo-300 transition-colors">
-                            <div className="flex items-start">
-                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center mr-4 
+                            <div className="flex items-start flex-1 min-w-0">
+                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center mr-4 flex-shrink-0
                                     ${doc.type === 'CLINICAL' ? 'bg-indigo-50 text-indigo-600' : doc.type === 'INSURANCE' ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-100 text-stone-500'}
                                 `}>
                                     <FileText size={24} />
                                 </div>
-                                <div>
-                                    <h4 className="font-bold text-stone-800 text-sm">{doc.name}</h4>
+                                <div className="min-w-0">
+                                    <h4 className="font-bold text-stone-800 text-sm truncate pr-2">{doc.name}</h4>
                                     <span className="text-xs text-stone-500 uppercase font-medium">{doc.type}</span>
                                     <p className="text-xs text-stone-400 mt-1">Uploaded {new Date(doc.uploadDate).toLocaleDateString()}</p>
                                 </div>
                             </div>
-                            <div className="flex flex-col items-end">
+                            <div className="flex flex-col items-end space-y-2">
                                 {doc.status === 'VALID' ? (
                                     <span className="flex items-center text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full uppercase">
                                         <FileCheck size={12} className="mr-1" /> Valid
@@ -413,12 +444,29 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
                                         <FileWarning size={12} className="mr-1" /> {doc.status}
                                     </span>
                                 )}
-                                <button className="text-stone-400 hover:text-indigo-600 mt-3 p-1">
-                                    <ChevronRight size={18} />
-                                </button>
+                                <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button 
+                                        onClick={() => handleDocumentAction('VIEW', doc)}
+                                        className="p-1.5 text-stone-400 hover:text-indigo-600 hover:bg-stone-100 rounded"
+                                        title="View Document"
+                                    >
+                                        <Eye size={16} />
+                                    </button>
+                                    <button 
+                                        onClick={() => handleDocumentAction('DELETE', doc)}
+                                        className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded"
+                                        title="Archive/Delete Document"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                    ))}
+                    )) : (
+                        <div className="col-span-2 text-center py-10 text-stone-400 italic bg-stone-50 rounded-xl border border-stone-200">
+                            No documents found.
+                        </div>
+                    )}
                     
                     <div className="border-2 border-dashed border-stone-200 rounded-xl flex flex-col items-center justify-center p-8 text-stone-400 hover:border-indigo-400 hover:bg-indigo-50 transition-colors cursor-pointer">
                         <Upload size={32} className="mb-2 opacity-50" />
@@ -438,6 +486,15 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
             session={selectedSession}
           />
       )}
+
+      {/* Edit Client Modal */}
+      <EditClientModal 
+        isOpen={isEditClientOpen}
+        onClose={() => setIsEditClientOpen(false)}
+        client={client}
+        payers={payers}
+        onSave={onUpdateClient}
+      />
     </div>
   );
 };
