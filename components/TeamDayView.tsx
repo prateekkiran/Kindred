@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Session, Staff, Unavailability } from '../types';
-import { Clock, Coffee, AlertOctagon, Trash2, Copy } from 'lucide-react';
+import { Clock, Coffee, AlertOctagon, Trash2, Copy, MousePointer2 } from 'lucide-react';
 
 interface TeamDayViewProps {
   currentDate: Date;
@@ -12,6 +12,7 @@ interface TeamDayViewProps {
   onEmptySlotClick?: (date: Date, time: string, staffId: string) => void;
   onDeleteUnavailability?: (id: string) => void;
   onCopy?: (session: Session) => void;
+  clipboardSession?: Session | null;
 }
 
 const TeamDayView: React.FC<TeamDayViewProps> = ({ 
@@ -22,9 +23,11 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
     onSessionClick,
     onEmptySlotClick,
     onDeleteUnavailability,
-    onCopy
+    onCopy,
+    clipboardSession
 }) => {
   const [now, setNow] = useState(new Date());
+  const [hoveredSlot, setHoveredSlot] = useState<{staffId: string, top: number} | null>(null);
 
   // Update "Now" line every minute
   useEffect(() => {
@@ -41,6 +44,22 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
       const topOffset = ((startHour - 8) * 60 + startMin) * 1.5;
       const height = durationMinutes * 1.5;
       return { top: `${topOffset}px`, height: `${height}px` };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>, staffId: string) => {
+      if (!clipboardSession) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const offsetY = e.clientY - rect.top;
+      
+      const rawMinutes = offsetY / 1.5;
+      const snappedMinutes = Math.floor(rawMinutes / 15) * 15;
+      const top = snappedMinutes * 1.5;
+      
+      setHoveredSlot({ staffId, top });
+  };
+
+  const handleMouseLeave = () => {
+      setHoveredSlot(null);
   };
 
   const handleSlotClick = (e: React.MouseEvent<HTMLDivElement>, staffId: string) => {
@@ -79,7 +98,7 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-[700px]">
+    <div className={`bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-[700px] transition-all duration-300 ${clipboardSession ? 'ring-4 ring-indigo-100 ring-offset-2' : ''}`}>
         {/* Header Row: Staff Names */}
         <div className="flex border-b border-stone-100 bg-stone-50 overflow-x-auto no-scrollbar">
             <div className="w-16 border-r border-stone-100 p-4 text-xs font-bold text-stone-400 flex-shrink-0 sticky left-0 bg-stone-50 z-20">Time</div>
@@ -107,6 +126,8 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
 
                 {/* Staff Columns */}
                 {staffList.map(staff => {
+                    const isHoveredCol = clipboardSession && hoveredSlot && hoveredSlot.staffId === staff.id;
+
                     const daySessions = sessions.filter(s => {
                         const sDate = new Date(s.startTime);
                         return sDate.getDate() === currentDate.getDate() && 
@@ -127,10 +148,24 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
                     return (
                         <div 
                             key={staff.id} 
-                            className="min-w-[160px] flex-1 border-r border-stone-100 relative group bg-[linear-gradient(rgba(0,0,0,0.02)_1px,transparent_1px)] bg-[length:100%_90px] hover:bg-stone-50/30 cursor-pointer"
+                            className={`min-w-[160px] flex-1 border-r border-stone-100 relative group bg-[linear-gradient(rgba(0,0,0,0.02)_1px,transparent_1px)] bg-[length:100%_90px] transition-all
+                                ${clipboardSession ? 'cursor-crosshair hover:bg-indigo-50/20' : 'cursor-pointer hover:bg-stone-50/30'}
+                            `}
                             onClick={(e) => handleSlotClick(e, staff.id)}
+                            onMouseMove={(e) => handleMouseMove(e, staff.id)}
+                            onMouseLeave={handleMouseLeave}
                         >
                             {isToday && <CurrentTimeLine />}
+
+                            {/* Ghost Card */}
+                            {isHoveredCol && clipboardSession && (
+                                <div 
+                                    className="absolute left-1 right-1 rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-100/50 z-20 flex items-center justify-center pointer-events-none"
+                                    style={{ top: `${hoveredSlot?.top}px`, height: `${clipboardSession.durationMinutes * 1.5}px` }}
+                                >
+                                    <span className="text-xs font-bold text-indigo-700 bg-white/80 px-2 py-1 rounded">Paste {clipboardSession.clientName}</span>
+                                </div>
+                            )}
 
                             {dayBlocks.map(block => {
                                 const duration = (new Date(block.endTime).getTime() - new Date(block.startTime).getTime()) / 60000;
@@ -167,10 +202,10 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
                                     >
                                         <div className="flex justify-between items-start">
                                             <div className="font-bold truncate">{session.clientName}</div>
-                                            {onCopy && (
+                                            {onCopy && !clipboardSession && (
                                                 <button 
                                                     onClick={(e) => { e.stopPropagation(); onCopy(session); }}
-                                                    className="hidden group-hover/card:block bg-white/50 hover:bg-white rounded p-0.5 text-indigo-700"
+                                                    className="hidden group-hover/card:block bg-white/50 hover:bg-white rounded p-0.5 text-indigo-700 transition-all hover:scale-110"
                                                     title="Copy Session"
                                                 >
                                                     <Copy size={10} />
