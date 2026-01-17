@@ -18,15 +18,15 @@ import Payroll from './pages/Payroll';
 import Supervision from './pages/Supervision'; 
 import Settings from './pages/Settings'; 
 import Payers from './pages/Payers';
-import Offices from './pages/Offices'; // New Page
-import FeeSchedule from './pages/FeeSchedule'; // New Page
+import Offices from './pages/Offices'; 
+import FeeSchedule from './pages/FeeSchedule'; 
 import NoteReviewModal from './components/NoteReviewModal';
 import AddSessionModal from './components/AddSessionModal';
 import NewClientWizard from './components/NewClientWizard';
 import { calculateSessionRevenue } from './services/billingService'; 
 import { initSessionMonitor, CURRENT_USER } from './services/securityService'; 
 import { Lock } from 'lucide-react';
-import { getServiceDate, SYSTEM_TIMEZONE } from './services/dateUtils'; // Updated import
+import { getServiceDate, SYSTEM_TIMEZONE } from './services/dateUtils'; 
 
 import { 
   MOCK_NOTIFICATIONS, 
@@ -117,17 +117,18 @@ const App: React.FC = () => {
   const [settings, setSettings] = useState<SystemSettings>(() => {
       const saved = localStorage.getItem('settings');
       return saved ? JSON.parse(saved) : {
-          rate97151: 100, // Assessment
-          rate97152: 70,  // Supporting Assessment
-          rate97153: 80,  // Adaptive Behavior
-          rate97154: 40,  // Group
-          rate97155: 120, // Protocol Mod
-          rate97156: 110, // Family Guidance
-          rate97157: 50,  // Multi-Family
-          rate97158: 60,  // Group Protocol Mod
+          rate97151: 100, 
+          rate97152: 70,  
+          rate97153: 80,  
+          rate97154: 40,  
+          rate97155: 120, 
+          rate97156: 110, 
+          rate97157: 50,  
+          rate97158: 60,  
           otThreshold: 40,
           cancellationWindow: 24,
-          clinicName: 'Bright Future ABA'
+          clinicName: 'Bright Future ABA',
+          theme: 'PLAYFUL' // Default Theme
       };
   });
   
@@ -157,6 +158,11 @@ const App: React.FC = () => {
   useEffect(() => localStorage.setItem('offices', JSON.stringify(offices)), [offices]);
   useEffect(() => localStorage.setItem('settings', JSON.stringify(settings)), [settings]);
 
+  // THEME APPLICATION EFFECT
+  useEffect(() => {
+      document.body.setAttribute('data-theme', settings.theme || 'PLAYFUL');
+  }, [settings.theme]);
+
   // Init Security Monitor
   useEffect(() => {
       const cleanup = initSessionMonitor(() => {
@@ -168,7 +174,6 @@ const App: React.FC = () => {
   // Dynamic Task Generation
   const generateTasks = (): Task[] => {
       const tasks: Task[] = [];
-      
       // 1. Pending Signatures
       sessions.forEach(s => {
           if (s.status === SessionStatus.COMPLETED && !s.signedByBCBA) {
@@ -182,7 +187,6 @@ const App: React.FC = () => {
               });
           }
       });
-
       // 2. Denied Claims
       claims.forEach(c => {
           if (c.status === ClaimStatus.DENIED) {
@@ -196,7 +200,6 @@ const App: React.FC = () => {
               });
           }
       });
-
       // 3. Auth Renewals
       authorizations.forEach(a => {
           if ((a.usedHours / a.totalHours) > 0.9 || a.status === 'WARNING') {
@@ -210,7 +213,6 @@ const App: React.FC = () => {
               });
           }
       });
-
       return tasks;
   };
 
@@ -244,7 +246,6 @@ const App: React.FC = () => {
   };
 
   const handleSessionComplete = (session: Session) => {
-    // 1. Update Session Status & Logs
     const updatedSessions = sessions.map(s => 
       s.id === session.id ? { 
         ...s, 
@@ -253,36 +254,29 @@ const App: React.FC = () => {
         targets: session.targets, 
         notes: session.notes,
         signedByBCBA: false,
-        paidAmount: 0 // Ensure init
+        paidAmount: 0 
       } : s
     );
     setSessions(updatedSessions);
     setBehaviorLogs(prev => [...prev, ...session.behaviorLogs]);
 
-    // 2. Determine Revenue using new Hierarchical Engine
     const client = clients.find(c => c.id === session.clientId);
     const payer = payers.find(p => p.name === client?.payerName);
-    
-    // Calculate using dedicated service
     const revenueCalc = calculateSessionRevenue(session, client, payer, offices);
 
-    // 3. Determine Correct "Date of Service" based on Location Timezone
-    let serviceDate = new Date(session.startTime).toISOString().split('T')[0]; // Default Fallback
-    
+    let serviceDate = new Date(session.startTime).toISOString().split('T')[0]; 
     if (client && client.officeIds && client.officeIds.length > 0) {
         const clientOffice = offices.find(o => o.id === client.officeIds[0]);
         if (clientOffice) {
-            // Use the utility to get the correct YYYY-MM-DD in the clinic's timezone
             serviceDate = getServiceDate(session.startTime, clientOffice.timezone);
         }
     }
 
-    // 4. Create Claim
     const newClaim: Claim = {
       id: `c_${Math.random().toString(36).substr(2, 6)}`,
       sessionId: session.id,
       clientName: session.clientName,
-      dateOfService: serviceDate, // Updated to be timezone-aware
+      dateOfService: serviceDate,
       amount: revenueCalc.amount, 
       paidAmount: 0,
       status: ClaimStatus.DRAFT,
@@ -293,7 +287,6 @@ const App: React.FC = () => {
     };
     setClaims(prev => [newClaim, ...prev]);
 
-    // 5. Create EVV Log
     const newEVV: EVVLog = {
       id: `e_${Math.random().toString(36).substr(2, 6)}`,
       sessionId: session.id,
@@ -304,13 +297,11 @@ const App: React.FC = () => {
       gpsMatch: true,
       signatureCaptured: true,
       status: 'COMPLIANT',
-      locationName: 'Home' // Should theoretically match Client Address or Office
+      locationName: 'Home' 
     };
     setEvvLogs(prev => [newEVV, ...prev]);
 
-    // 6. Deduct Authorization
     const updatedAuths = authorizations.map(auth => {
-      // Find auth matching client and service code
       if (auth.clientId === session.clientId && auth.serviceCode === (session.serviceCode || '97153')) { 
         return { ...auth, usedHours: auth.usedHours + (session.durationMinutes / 60) };
       }
@@ -422,7 +413,6 @@ const App: React.FC = () => {
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
   const renderContent = () => {
-    // Client Module Routing
     if (currentTab === 'clients' && selectedClientId) {
        if (viewMode === 'PROGRAM') {
           return <ProgramBuilder 
@@ -452,7 +442,6 @@ const App: React.FC = () => {
        }
     }
 
-    // Staff Module Routing
     if (currentTab === 'staff') {
         if (selectedStaffId) {
             const selectedStaff = staff.find(s => s.id === selectedStaffId);
@@ -462,7 +451,7 @@ const App: React.FC = () => {
                     onBack={() => setSelectedStaffId(null)}
                     onUpdateStaff={handleUpdateStaff}
                     clients={clients}
-                    offices={offices} // Pass Offices
+                    offices={offices} 
                     sessions={sessions}
                 />;
             }
@@ -525,7 +514,7 @@ const App: React.FC = () => {
           waitlist={waitlist}
           onWaitlistPromote={handleWaitlistPromote}
           isPrivacyMode={isPrivacyMode}
-          programs={programs} // Pass programs
+          programs={programs} 
         />;
       case 'clinical':
         const sessionToRun = sessions.find(s => s.id === activeSessionId) || null;
@@ -552,20 +541,19 @@ const App: React.FC = () => {
     }
   };
 
-  // Lock Screen Overlay
   if (isLocked) {
       return (
-          <div className="flex h-screen items-center justify-center bg-stone-900 text-white animate-in fade-in duration-500">
-              <div className="text-center space-y-6 max-w-sm">
-                  <div className="w-20 h-20 bg-stone-800 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-stone-700">
+          <div className="flex h-screen items-center justify-center bg-stone-900 text-white animate-in fade-in duration-500 font-sans">
+              <div className="text-center space-y-6 max-w-sm border-3 border-stone-700 p-10 rounded-blob shadow-pop">
+                  <div className="w-20 h-20 bg-stone-800 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-stone-600">
                       <Lock size={32} className="text-stone-400" />
                   </div>
-                  <h2 className="text-2xl font-bold">Session Locked</h2>
+                  <h2 className="text-3xl font-heading font-extrabold">Session Locked</h2>
                   <p className="text-stone-400 text-sm">Your session timed out due to inactivity to protect PHI.</p>
                   
                   <div className="bg-stone-800 p-4 rounded-xl border border-stone-700">
                       <div className="flex items-center space-x-3 mb-4">
-                          <div className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center text-sm font-bold">DK</div>
+                          <div className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center text-sm font-bold border-2 border-indigo-400">DK</div>
                           <div className="text-left">
                               <p className="font-bold text-sm">{CURRENT_USER.name}</p>
                               <p className="text-xs text-stone-400">{CURRENT_USER.role}</p>
@@ -573,7 +561,7 @@ const App: React.FC = () => {
                       </div>
                       <button 
                           onClick={() => setIsLocked(false)}
-                          className="w-full bg-white text-stone-900 font-bold py-3 rounded-lg hover:bg-stone-200 transition-colors"
+                          className="w-full bg-white text-stone-900 font-bold py-3 rounded-full hover:bg-stone-200 transition-all shadow-pop hover:shadow-pop-hover active:shadow-pop-active border-2 border-stone-900"
                       >
                           Resume Session
                       </button>
@@ -584,7 +572,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen bg-warm-gray-10 font-sans text-stone-900">
+    <div className="flex h-screen bg-background font-sans text-foreground">
       <Navigation 
         currentTab={currentTab} 
         onTabChange={(tab) => { setCurrentTab(tab); setSelectedClientId(null); setSelectedStaffId(null); setViewMode('LIST'); }} 
@@ -595,8 +583,10 @@ const App: React.FC = () => {
         onTogglePrivacy={() => setIsPrivacyMode(!isPrivacyMode)}
       />
       
-      <div className="flex-1 ml-20 transition-all duration-300 h-full overflow-auto">
-        {renderContent()}
+      <div className="flex-1 ml-20 lg:ml-24 transition-all duration-300 h-full overflow-auto p-4 lg:p-6">
+        <div className="max-w-[1600px] mx-auto h-full flex flex-col">
+            {renderContent()}
+        </div>
       </div>
 
       <NotificationPanel isOpen={isNotificationPanelOpen} onClose={() => setIsNotificationPanelOpen(false)} notifications={notifications} onNotificationClick={handleNotificationClick} />

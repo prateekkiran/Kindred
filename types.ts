@@ -406,6 +406,9 @@ export interface SystemSettings {
   otThreshold: number;
   cancellationWindow: number; // Hours
   clinicName: string;
+  
+  // Theme
+  theme?: 'PLAYFUL' | 'CLINICAL';
 }
 
 // AI Coverage Types

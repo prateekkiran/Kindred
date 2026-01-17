@@ -5,42 +5,85 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Kindred</title>
+    
+    <!-- Design System Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
         theme: {
           extend: {
+            fontFamily: {
+              sans: ['var(--font-body)', 'system-ui', 'sans-serif'],
+              heading: ['var(--font-heading)', 'system-ui', 'sans-serif'],
+            },
             colors: {
-              'warm-gray': {
-                10: '#F9F9F7', // Calm surface
-                50: '#F5F5F0',
-                100: '#E6E6E0',
-                800: '#44403C',
+              background: 'var(--bg-app)', 
+              foreground: '#1E293B', 
+              accent: '#8B5CF6',
+              
+              stone: {
+                50: '#F8FAFC',
+                100: '#F1F5F9',
+                200: '#E2E8F0',
+                300: '#CBD5E1',
+                400: '#94A3B8',
+                500: '#64748B',
+                600: '#475569',
+                700: '#334155',
+                800: '#1E293B',
+                900: '#0F172A',
               },
-              'support': {
-                01: '#E0F2FE', // Gentle mentorship (blue-100 equivalent)
-                02: '#0284C7', // Text for mentorship
+              indigo: {
+                50: '#F5F3FF',
+                100: '#EDE9FE',
+                500: '#8B5CF6', 
+                600: '#7C3AED',
+                700: '#6D28D9',
               },
-              'inverse': {
-                01: '#FEF2F2', // High stakes background (red-50)
-                02: '#991B1B', // High stakes text
-              }
+              secondary: '#F472B6', 
+              tertiary: '#FBBF24',  
+              quaternary: '#34D399',
+            },
+            boxShadow: {
+              'pop': 'var(--shadow-pop)',
+              'pop-hover': 'var(--shadow-pop-hover)',
+              'pop-active': 'var(--shadow-pop-active)',
+              'pop-sm': 'var(--shadow-pop-sm)',
+              'pop-colored': '4px 4px 0px 0px #8B5CF6',
+            },
+            borderWidth: {
+              DEFAULT: '2px',
+              '3': '3px',
+            },
+            borderRadius: {
+              'xl': '12px',
+              '2xl': '20px',
+              '3xl': '32px',
+              'blob': '24px 24px 24px 4px',
+            },
+            transitionTimingFunction: {
+              'bouncy': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
             },
             animation: {
               'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-              'pop': 'pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+              'pop': 'pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
               'wiggle': 'wiggle 0.5s ease-in-out',
               'float': 'float 3s ease-in-out infinite',
+              'bounce-in': 'bounceIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
             },
             keyframes: {
               pop: {
-                '0%': { transform: 'scale(0.9)', opacity: '0.5' },
-                '50%': { transform: 'scale(1.1)' },
+                '0%': { transform: 'scale(0.8)', opacity: '0' },
                 '100%': { transform: 'scale(1)', opacity: '1' },
               },
               wiggle: {
-                '0%, 100%': { transform: 'rotate(-3deg)' },
-                '50%': { transform: 'rotate(3deg)' },
+                '0%, 100%': { transform: 'rotate(0deg)' },
+                '25%': { transform: 'rotate(3deg)' },
+                '75%': { transform: 'rotate(-3deg)' },
               },
               float: {
                 '0%, 100%': { transform: 'translateY(0)' },
@@ -52,32 +95,170 @@
       }
     </script>
     <style>
+      /* --- THEME VARIABLES --- */
+      :root {
+        /* Default: Playful Geometric */
+        --font-heading: 'Outfit';
+        --font-body: 'Plus Jakarta Sans';
+        --bg-app: #FFFDF5;
+        --bg-pattern: radial-gradient(#E2E8F0 2px, transparent 2px);
+        
+        /* Hard Pop Shadows */
+        --shadow-pop: 4px 4px 0px 0px #1E293B;
+        --shadow-pop-hover: 6px 6px 0px 0px #1E293B;
+        --shadow-pop-active: 2px 2px 0px 0px #1E293B;
+        --shadow-pop-sm: 2px 2px 0px 0px #1E293B;
+        
+        --ease-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+
+      [data-theme="CLINICAL"] {
+        /* Clinical / Professional */
+        --font-heading: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        --font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        --bg-app: #F9FAFB; /* Gray 50 */
+        --bg-pattern: none;
+
+        /* Soft Diffuse Shadows */
+        --shadow-pop: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+        --shadow-pop-hover: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        --shadow-pop-active: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+        --shadow-pop-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        
+        --ease-bouncy: cubic-bezier(0.4, 0, 0.2, 1); /* Standard Ease */
+      }
+
+      /* Base Body Styles */
       body {
-        background-color: #F9F9F7; /* warm-gray-10 */
-        color: #1F2937;
+        background-color: var(--bg-app);
+        background-image: var(--bg-pattern);
+        background-size: 24px 24px;
+        color: #1E293B;
+        font-family: var(--font-body);
+        transition: background-color 0.3s ease;
       }
       
-      /* Modern Scrollbar */
+      h1, h2, h3, h4, h5, h6 {
+        font-family: var(--font-heading);
+      }
+
+      /* --- INTERACTION CLASSES (Playful) --- */
+      
+      /* The Candy Button Logic */
+      .btn-candy {
+        transition: all 0.3s var(--ease-bouncy);
+        box-shadow: var(--shadow-pop);
+        /* Force explicit border in Playful mode */
+        border-width: 2px;
+        border-color: #1E293B;
+      }
+      .btn-candy:hover {
+        transform: translate(-2px, -2px);
+        box-shadow: var(--shadow-pop-hover);
+      }
+      .btn-candy:active {
+        transform: translate(2px, 2px);
+        box-shadow: var(--shadow-pop-active);
+      }
+
+      /* The Sticker Card Logic */
+      .card-sticker {
+        transition: all 0.3s var(--ease-bouncy);
+        box-shadow: var(--shadow-pop);
+        border-width: 2px;
+        border-color: #1E293B;
+        background-color: white;
+      }
+      .card-sticker:hover {
+        transform: scale(1.02) rotate(-1deg);
+        z-index: 10;
+        box-shadow: var(--shadow-pop-hover);
+      }
+
+      /* Wiggle Icon on Parent Hover */
+      .group:hover .icon-wiggle {
+        animation: wiggle 0.5s ease-in-out;
+      }
+
+      /* --- CLINICAL MODE OVERRIDES --- */
+      /* These rules force the Playful components to look professional when the theme is active */
+      
+      [data-theme="CLINICAL"] .border-2,
+      [data-theme="CLINICAL"] .border-3 {
+        border-width: 1px !important;
+      }
+
+      [data-theme="CLINICAL"] .border-stone-800,
+      [data-theme="CLINICAL"] .border-stone-900,
+      [data-theme="CLINICAL"] .border-indigo-900 {
+        border-color: #E2E8F0 !important; /* Slate 200 */
+      }
+
+      [data-theme="CLINICAL"] .rounded-3xl,
+      [data-theme="CLINICAL"] .rounded-2xl {
+        border-radius: 0.75rem !important;
+      }
+      
+      /* Reset Candy Button for Clinical */
+      [data-theme="CLINICAL"] .btn-candy {
+        box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05);
+        border-width: 1px;
+        border-color: transparent;
+        transform: none !important;
+      }
+      [data-theme="CLINICAL"] .btn-candy:hover {
+        transform: translateY(-1px) !important;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+      }
+      [data-theme="CLINICAL"] .btn-candy:active {
+        transform: translateY(0) !important;
+        box-shadow: inset 0 2px 4px 0 rgba(0,0,0,0.05);
+      }
+
+      /* Reset Sticker Card for Clinical */
+      [data-theme="CLINICAL"] .card-sticker {
+        box-shadow: 0 1px 3px 0 rgba(0,0,0,0.1);
+        border-width: 1px;
+        border-color: #E2E8F0;
+        transform: none !important;
+      }
+      [data-theme="CLINICAL"] .card-sticker:hover {
+        transform: translateY(-2px) !important;
+        box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+      }
+
+      /* Disable Wiggles */
+      [data-theme="CLINICAL"] .icon-wiggle {
+        animation: none !important;
+      }
+
+      /* Remove SVG squiggles and decorations in Clinical mode */
+      [data-theme="CLINICAL"] svg.absolute.text-secondary {
+        display: none;
+      }
+      [data-theme="CLINICAL"] .absolute.rounded-full.opacity-20, 
+      [data-theme="CLINICAL"] .absolute.rounded-bl-full {
+        display: none !important;
+      }
+
+      /* Scrollbar Styling */
       ::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
+        width: 10px;
+        height: 10px;
       }
       ::-webkit-scrollbar-track {
         background: transparent; 
       }
       ::-webkit-scrollbar-thumb {
-        background: #d6d3d1; /* stone-300 */
-        border-radius: 4px;
+        background: #CBD5E1; 
+        border-radius: 999px;
         border: 2px solid transparent;
         background-clip: content-box;
       }
       ::-webkit-scrollbar-thumb:hover {
-        background: #a8a29e; /* stone-400 */
-        border: 2px solid transparent;
-        background-clip: content-box;
+        background: #94A3B8; 
       }
 
-      /* Utility for hiding scrollbar but keeping functionality */
       .no-scrollbar::-webkit-scrollbar {
         display: none;
       }
@@ -86,18 +267,9 @@
         scrollbar-width: none;
       }
       
-      /* Typography for Reports */
-      .prose h1 { font-size: 1.5em; font-weight: 800; margin-bottom: 0.5em; color: #111827; }
-      .prose h2 { font-size: 1.25em; font-weight: 700; margin-top: 1.5em; margin-bottom: 0.5em; color: #374151; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.25em; }
-      .prose h3 { font-size: 1.1em; font-weight: 600; margin-top: 1.25em; margin-bottom: 0.5em; color: #4b5563; }
-      .prose p { margin-bottom: 1em; line-height: 1.6; color: #374151; }
-      .prose ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 1em; }
-      .prose ol { list-style-type: decimal; padding-left: 1.5em; margin-bottom: 1em; }
-      .prose li { margin-bottom: 0.25em; }
-      .prose blockquote { border-left: 4px solid #e5e7eb; padding-left: 1em; color: #6b7280; font-style: italic; margin-bottom: 1em; }
-      .prose code { background-color: #f3f4f6; padding: 0.2em 0.4em; border-radius: 0.25em; font-family: monospace; font-size: 0.9em; }
-      .prose pre { background-color: #1f2937; color: #f9fafb; padding: 1em; border-radius: 0.5em; overflow-x: auto; margin-bottom: 1em; }
-      .prose strong { font-weight: 700; color: #111827; }
+      /* Markdown/Prose Overrides */
+      .prose h1 { font-family: var(--font-heading); font-weight: 800; color: #1E293B; }
+      .prose strong { color: #1E293B; }
     </style>
   <script type="importmap">
 {

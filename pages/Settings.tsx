@@ -1,12 +1,20 @@
 
 import React, { useState } from 'react';
-import { Save, RefreshCw, Trash2, Database, ShieldAlert, Clock, Lock, EyeOff, FileText, Activity } from 'lucide-react';
+import { Save, RefreshCw, Trash2, Database, ShieldAlert, Clock, Lock, EyeOff, FileText, Activity, Palette, Moon, Sun } from 'lucide-react';
 import { getAuditLogs, CURRENT_USER } from '../services/securityService';
+import { SystemSettings } from '../types';
 
-const Settings: React.FC = () => {
+interface SettingsProps {
+    settings: SystemSettings;
+    setSettings: React.Dispatch<React.SetStateAction<SystemSettings>>;
+}
+
+const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
   const [activeTab, setActiveTab] = useState<'GENERAL' | 'AUDIT'>('GENERAL');
-  const [clinicName, setClinicName] = useState('Bright Future ABA');
-  const [otThreshold, setOtThreshold] = useState(40);
+  
+  // Local state for immediate feedback, though parent state is source of truth
+  const [clinicName, setClinicName] = useState(settings.clinicName);
+  const [otThreshold, setOtThreshold] = useState(settings.otThreshold);
   const [isSaving, setIsSaving] = useState(false);
 
   // HIPAA Settings
@@ -18,10 +26,22 @@ const Settings: React.FC = () => {
 
   const handleSave = () => {
     setIsSaving(true);
+    
+    // Save to parent
+    setSettings(prev => ({
+        ...prev,
+        clinicName,
+        otThreshold
+    }));
+
     setTimeout(() => {
         setIsSaving(false);
-        alert("Settings saved successfully.");
+        // Alert logic or toast would go here
     }, 1000);
+  };
+
+  const handleThemeToggle = (mode: 'PLAYFUL' | 'CLINICAL') => {
+      setSettings(prev => ({ ...prev, theme: mode }));
   };
 
   const handleClearData = () => {
@@ -32,7 +52,7 @@ const Settings: React.FC = () => {
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-8">
+    <div className="p-8 max-w-5xl mx-auto space-y-8 pb-20">
       <header className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-stone-900">System Settings</h1>
@@ -68,6 +88,54 @@ const Settings: React.FC = () => {
       {activeTab === 'GENERAL' ? (
       <div className="grid grid-cols-1 gap-8 animate-in fade-in slide-in-from-left-4">
           
+          {/* THEME SELECTOR */}
+          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+              <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
+                  <Palette size={20} className="mr-2 text-secondary" /> Theme & Appearance
+              </h3>
+              <div className="grid grid-cols-2 gap-4">
+                  <button 
+                    onClick={() => handleThemeToggle('PLAYFUL')}
+                    className={`p-4 rounded-xl border-2 text-left transition-all relative overflow-hidden group
+                        ${settings.theme === 'PLAYFUL' ? 'border-stone-900 bg-stone-50 shadow-md' : 'border-stone-200 hover:border-stone-300'}
+                    `}
+                  >
+                      <div className="flex items-center mb-2">
+                          <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'PLAYFUL' ? 'bg-stone-900 border-stone-900' : 'border-stone-300'}`}></span>
+                          <span className="font-bold text-stone-800">Playful Geometric</span>
+                      </div>
+                      <p className="text-xs text-stone-500 mb-3">High contrast, tactile buttons, and energetic patterns. Optimized for engagement.</p>
+                      
+                      {/* Mini Preview */}
+                      <div className="flex gap-2">
+                          <div className="w-8 h-8 rounded-full bg-secondary border-2 border-stone-800 shadow-[2px_2px_0px_0px_#1E293B]"></div>
+                          <div className="w-8 h-8 rounded-full bg-tertiary border-2 border-stone-800 shadow-[2px_2px_0px_0px_#1E293B]"></div>
+                          <div className="w-8 h-8 rounded-full bg-quaternary border-2 border-stone-800 shadow-[2px_2px_0px_0px_#1E293B]"></div>
+                      </div>
+                  </button>
+
+                  <button 
+                    onClick={() => handleThemeToggle('CLINICAL')}
+                    className={`p-4 rounded-xl border-2 text-left transition-all relative overflow-hidden group
+                        ${settings.theme === 'CLINICAL' ? 'border-indigo-600 bg-indigo-50 shadow-md' : 'border-stone-200 hover:border-stone-300'}
+                    `}
+                  >
+                      <div className="flex items-center mb-2">
+                          <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'CLINICAL' ? 'bg-indigo-600 border-indigo-600' : 'border-stone-300'}`}></span>
+                          <span className="font-bold text-stone-800">Clinical Professional</span>
+                      </div>
+                      <p className="text-xs text-stone-500 mb-3">Clean lines, soft shadows, and neutral tones. Optimized for density and focus.</p>
+                      
+                      {/* Mini Preview */}
+                      <div className="flex gap-2">
+                          <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 shadow-sm"></div>
+                          <div className="w-8 h-8 rounded-lg bg-indigo-500 border border-indigo-600 shadow-sm"></div>
+                          <div className="w-8 h-8 rounded-lg bg-stone-100 border border-stone-200 shadow-sm"></div>
+                      </div>
+                  </button>
+              </div>
+          </div>
+
           {/* General Settings */}
           <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
