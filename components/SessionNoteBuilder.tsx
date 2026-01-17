@@ -2,10 +2,11 @@
 import React, { useState, useRef } from 'react';
 import { 
   Wand2, BrainCircuit, Activity, LayoutTemplate, 
-  CheckCircle2, AlertCircle, ArrowRight, MousePointerClick, Info, PanelRightOpen, PanelRightClose 
+  CheckCircle2, AlertCircle, ArrowRight, MousePointerClick, Info, PanelRightOpen, PanelRightClose, ShieldCheck 
 } from 'lucide-react';
 import { Session, TrialResponse } from '../types';
 import RichTextEditor, { RichTextEditorHandle } from './RichTextEditor';
+import ComplianceScrubber from './ComplianceScrubber';
 
 interface SessionNoteBuilderProps {
   session: Session;
@@ -82,7 +83,7 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
   isGenerating 
 }) => {
   const editorRef = useRef<RichTextEditorHandle>(null);
-  const [activeTab, setActiveTab] = useState<'DATA' | 'TEMPLATES'>('DATA');
+  const [activeTab, setActiveTab] = useState<'DATA' | 'TEMPLATES' | 'COMPLIANCE'>('COMPLIANCE');
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
@@ -208,10 +209,16 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
                     {/* Rail Tabs */}
                     <div className="flex border-b border-stone-200">
                         <button 
+                            onClick={() => setActiveTab('COMPLIANCE')}
+                            className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider ${activeTab === 'COMPLIANCE' ? 'text-indigo-600 bg-white border-b-2 border-indigo-600' : 'text-stone-500 hover:text-stone-800'}`}
+                        >
+                            Review
+                        </button>
+                        <button 
                             onClick={() => setActiveTab('DATA')}
                             className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider ${activeTab === 'DATA' ? 'text-indigo-600 bg-white border-b-2 border-indigo-600' : 'text-stone-500 hover:text-stone-800'}`}
                         >
-                            Smart Data
+                            Data
                         </button>
                         <button 
                             onClick={() => setActiveTab('TEMPLATES')}
@@ -223,6 +230,32 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
 
                     <div className="flex-1 overflow-y-auto p-4 space-y-4">
                         
+                        {activeTab === 'COMPLIANCE' && (
+                            <div className="space-y-4 animate-in fade-in slide-in-from-right-2">
+                                <ComplianceScrubber text={noteValue} onFix={onChange} />
+                                
+                                <div className="p-3 bg-white border border-stone-200 rounded-xl shadow-sm">
+                                    <h4 className="text-xs font-bold text-stone-400 uppercase mb-3 flex items-center">
+                                        <ShieldCheck size={12} className="mr-1" /> Requirements
+                                    </h4>
+                                    <div className="space-y-2">
+                                        <div className="flex items-center text-xs">
+                                            {noteValue.length > 50 ? <CheckCircle2 size={12} className="text-emerald-500 mr-2"/> : <AlertCircle size={12} className="text-amber-500 mr-2"/>}
+                                            <span className={noteValue.length > 50 ? 'text-stone-700' : 'text-stone-400'}>Length &gt; 50 chars</span>
+                                        </div>
+                                        <div className="flex items-center text-xs">
+                                            {noteValue.includes('**') || noteValue.includes('#') ? <CheckCircle2 size={12} className="text-emerald-500 mr-2"/> : <AlertCircle size={12} className="text-amber-500 mr-2"/>}
+                                            <span className={noteValue.includes('**') ? 'text-stone-700' : 'text-stone-400'}>Structured Format</span>
+                                        </div>
+                                        <div className="flex items-center text-xs">
+                                            {session.targets.length > 0 && noteValue.includes(session.targets[0]?.name) ? <CheckCircle2 size={12} className="text-emerald-500 mr-2"/> : <AlertCircle size={12} className="text-amber-500 mr-2"/>}
+                                            <span className="text-stone-400">Mentions Targets</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {activeTab === 'DATA' && (
                             <div className="space-y-4 animate-in fade-in slide-in-from-right-2">
                                 <div className="flex items-start p-3 bg-blue-50 border border-blue-100 rounded-xl">

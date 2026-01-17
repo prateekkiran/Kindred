@@ -1,27 +1,31 @@
 
 import React, { useState, useEffect } from 'react';
-import { Payer, PayerRate } from '../types';
-import { X, Save, Plus, Trash2, DollarSign, Tag, Clock } from 'lucide-react';
+import { Payer, PayerRate, Office, RateOverride } from '../types';
+import { X, Save, Plus, Trash2, DollarSign, Tag, Clock, MapPin, ChevronDown, ChevronRight, Building2 } from 'lucide-react';
+import { MOCK_OFFICES } from '../mockData'; // In real app, pass offices as prop
 
 interface PayerModalProps {
   isOpen: boolean;
   onClose: () => void;
   payer?: Payer | null;
   onSave: (payer: Payer) => void;
+  offices?: Office[]; // Pass offices to select for overrides
 }
 
 const DEFAULT_RATES: PayerRate[] = [
-    { code: '97153', contractRate: 70.00, billRate: 120.00, unitSize: 15, description: 'Adaptive Behavior Treatment', allowedModifiers: [] },
-    { code: '97155', contractRate: 100.00, billRate: 150.00, unitSize: 15, description: 'Protocol Modification', allowedModifiers: [] },
+    { code: '97153', contractRate: 70.00, billRate: 120.00, unitSize: 15, description: 'Adaptive Behavior Treatment', allowedModifiers: [], overrides: [] },
+    { code: '97155', contractRate: 100.00, billRate: 150.00, unitSize: 15, description: 'Protocol Modification', allowedModifiers: [], overrides: [] },
 ];
 
-const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave }) => {
+const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave, offices = MOCK_OFFICES }) => {
   const [formData, setFormData] = useState<Partial<Payer>>({
       name: '',
       type: 'COMMERCIAL',
       filingLimitDays: 90,
       rates: DEFAULT_RATES
   });
+
+  const [expandedRateIndex, setExpandedRateIndex] = useState<number | null>(null);
 
   useEffect(() => {
       if (payer) setFormData(payer);
@@ -39,7 +43,6 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave 
       const newRates = [...(formData.rates || [])];
       
       if (field === 'allowedModifiers') {
-          // Expecting comma separated string input for simplicity in this modal, converting to array
           const arr = typeof value === 'string' ? value.split(',').map(s => s.trim()).filter(s => s) : value;
           newRates[idx] = { ...newRates[idx], allowedModifiers: arr };
       } else {
@@ -50,11 +53,51 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave 
   };
 
   const addRate = () => {
-      setFormData({ ...formData, rates: [...(formData.rates || []), { code: '', contractRate: 0, billRate: 0, unitSize: 15, allowedModifiers: [] }] });
+      setFormData({ ...formData, rates: [...(formData.rates || []), { code: '', contractRate: 0, billRate: 0, unitSize: 15, allowedModifiers: [], overrides: [] }] });
+      setExpandedRateIndex((formData.rates?.length || 0));
   };
 
   const removeRate = (idx: number) => {
       setFormData({ ...formData, rates: (formData.rates || []).filter((_, i) => i !== idx) });
+  };
+
+  // --- OVERRIDE LOGIC ---
+  const addOverride = (rateIndex: number) => {
+      const newRates = [...(formData.rates || [])];
+      const overrides = newRates[rateIndex].overrides || [];
+      // Default to first office not already used
+      const unusedOffice = offices.find(o => !overrides.some(ov => ov.officeId === o.id));
+      
+      if (unusedOffice) {
+          overrides.push({
+              officeId: unusedOffice.id,
+              contractRate: newRates[rateIndex].contractRate, // Default to base
+              billRate: newRates[rateIndex].billRate // Default to base
+          });
+          newRates[rateIndex] = { ...newRates[rateIndex], overrides };
+          setFormData({ ...formData, rates: newRates });
+      } else {
+          alert("All offices already have overrides for this code.");
+      }
+  };
+
+  const updateOverride = (rateIndex: number, overrideIndex: number, field: keyof RateOverride, value: any) => {
+      const newRates = [...(formData.rates || [])];
+      if (newRates[rateIndex].overrides) {
+          newRates[rateIndex].overrides![overrideIndex] = {
+              ...newRates[rateIndex].overrides![overrideIndex],
+              [field]: value
+          };
+          setFormData({ ...formData, rates: newRates });
+      }
+  };
+
+  const removeOverride = (rateIndex: number, overrideIndex: number) => {
+      const newRates = [...(formData.rates || [])];
+      if (newRates[rateIndex].overrides) {
+          newRates[rateIndex].overrides = newRates[rateIndex].overrides!.filter((_, i) => i !== overrideIndex);
+          setFormData({ ...formData, rates: newRates });
+      }
   };
 
   const handleSubmit = () => {
@@ -71,34 +114,39 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave 
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
         
         <div className="px-6 py-4 border-b border-stone-100 flex justify-between items-center bg-stone-50">
-          <h3 className="font-bold text-lg text-stone-800">{payer ? 'Edit Payer Configuration' : 'Add New Payer'}</h3>
+          <div>
+              <h3 className="font-bold text-lg text-stone-800">{payer ? 'Edit Payer Configuration' : 'Add New Payer'}</h3>
+              <p className="text-xs text-stone-500">Define global contracts and regional fee matrices</p>
+          </div>
           <button onClick={onClose} className="text-stone-400 hover:text-stone-600 transition-colors">
             <X size={20} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-8">
+        <div className="flex-1 overflow-y-auto p-6 space-y-8 bg-stone-50/50">
             
             {/* Basic Info */}
-            <section className="space-y-4">
-                <h4 className="text-sm font-bold text-stone-400 uppercase tracking-wide">Payer Details</h4>
+            <section className="bg-white p-6 rounded-xl border border-stone-200 shadow-sm space-y-4">
+                <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wide flex items-center">
+                    <Building2 size={14} className="mr-2"/> Payer Details
+                </h4>
                 <div className="grid grid-cols-4 gap-4">
                     <div className="col-span-2">
-                        <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Payer Name</label>
+                        <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">Payer Name</label>
                         <input 
                             type="text" 
                             value={formData.name} 
                             onChange={e => setFormData({...formData, name: e.target.value})}
-                            className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-bold"
+                            className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-bold"
                             placeholder="e.g. Aetna Better Health"
                         />
                     </div>
                     <div>
-                        <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Type</label>
+                        <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">Type</label>
                         <select 
                             value={formData.type}
                             onChange={e => setFormData({...formData, type: e.target.value as any})}
-                            className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl outline-none text-sm"
+                            className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none text-sm"
                         >
                             <option value="COMMERCIAL">Commercial</option>
                             <option value="MEDICAID">Medicaid</option>
@@ -107,32 +155,12 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave 
                         </select>
                     </div>
                     <div>
-                        <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Filing Limit (Days)</label>
+                        <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">Filing Limit (Days)</label>
                         <input 
                             type="number" 
                             value={formData.filingLimitDays} 
                             onChange={e => setFormData({...formData, filingLimitDays: Number(e.target.value)})}
-                            className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl outline-none text-sm"
-                        />
-                    </div>
-                    <div className="col-span-2">
-                        <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Payer Electronic ID</label>
-                        <input 
-                            type="text" 
-                            value={formData.payerId || ''} 
-                            onChange={e => setFormData({...formData, payerId: e.target.value})}
-                            className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl outline-none text-sm"
-                            placeholder="e.g. 87726"
-                        />
-                    </div>
-                    <div className="col-span-2">
-                        <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Claims Address</label>
-                        <input 
-                            type="text" 
-                            value={formData.claimsAddress || ''} 
-                            onChange={e => setFormData({...formData, claimsAddress: e.target.value})}
-                            className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl outline-none text-sm"
-                            placeholder="Street, City, State, Zip"
+                            className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-lg outline-none text-sm"
                         />
                     </div>
                 </div>
@@ -141,100 +169,168 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave 
             {/* Rate Sheet */}
             <section className="space-y-4">
                 <div className="flex justify-between items-end">
-                    <h4 className="text-sm font-bold text-stone-400 uppercase tracking-wide">Fee Schedule & Coding</h4>
-                    <button onClick={addRate} className="text-xs flex items-center bg-stone-100 text-stone-600 font-bold hover:bg-stone-200 px-3 py-1.5 rounded-lg transition-colors">
+                    <div>
+                        <h4 className="text-sm font-bold text-stone-800">Fee Schedule & Coding</h4>
+                        <p className="text-xs text-stone-500">Define base rates and add office-specific overrides.</p>
+                    </div>
+                    <button onClick={addRate} className="text-xs flex items-center bg-indigo-600 text-white font-bold hover:bg-indigo-700 px-4 py-2 rounded-lg transition-colors shadow-sm">
                         <Plus size={14} className="mr-1"/> Add Service Code
                     </button>
                 </div>
                 
-                <div className="border border-stone-200 rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-sm">
-                        <thead className="bg-stone-50 text-stone-500 text-xs font-bold uppercase">
-                            <tr>
-                                <th className="p-3 w-24">CPT Code</th>
-                                <th className="p-3">Description</th>
-                                <th className="p-3 w-24">Unit (Min)</th>
-                                <th className="p-3 w-32">Modifiers</th>
-                                <th className="p-3 w-28">Bill Rate</th>
-                                <th className="p-3 w-28">Contract Rate</th>
-                                <th className="p-3 w-10"></th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-stone-100">
-                            {formData.rates?.map((rate, idx) => (
-                                <tr key={idx} className="hover:bg-stone-50 transition-colors">
-                                    <td className="p-2">
-                                        <input 
-                                            type="text" 
-                                            value={rate.code}
-                                            onChange={e => handleRateChange(idx, 'code', e.target.value)}
-                                            className="w-full p-2 bg-white border border-stone-200 rounded-lg font-mono font-bold text-xs"
-                                            placeholder="97153"
-                                        />
-                                    </td>
-                                    <td className="p-2">
-                                        <input 
-                                            type="text" 
-                                            value={rate.description || ''}
-                                            onChange={e => handleRateChange(idx, 'description', e.target.value)}
-                                            className="w-full p-2 bg-white border border-stone-200 rounded-lg text-xs"
-                                            placeholder="Service Description"
-                                        />
-                                    </td>
-                                    <td className="p-2">
-                                        <div className="relative">
-                                            <Clock size={12} className="absolute left-2 top-2.5 text-stone-400"/>
-                                            <input 
-                                                type="number" 
-                                                value={rate.unitSize}
-                                                onChange={e => handleRateChange(idx, 'unitSize', Number(e.target.value))}
-                                                className="w-full pl-6 p-2 bg-white border border-stone-200 rounded-lg text-xs"
-                                            />
-                                        </div>
-                                    </td>
-                                    <td className="p-2">
-                                        <div className="relative">
-                                            <Tag size={12} className="absolute left-2 top-2.5 text-stone-400"/>
+                <div className="space-y-3">
+                    {formData.rates?.map((rate, idx) => {
+                        const isExpanded = expandedRateIndex === idx;
+                        return (
+                            <div key={idx} className={`bg-white border rounded-xl transition-all ${isExpanded ? 'border-indigo-300 shadow-md' : 'border-stone-200 shadow-sm'}`}>
+                                {/* Header Row (Always Visible) */}
+                                <div className="p-3 flex items-center justify-between">
+                                    <div className="flex items-center space-x-3 flex-1">
+                                        <button 
+                                            onClick={() => setExpandedRateIndex(isExpanded ? null : idx)}
+                                            className="p-1 rounded hover:bg-stone-100 text-stone-400"
+                                        >
+                                            {isExpanded ? <ChevronDown size={18}/> : <ChevronRight size={18}/>}
+                                        </button>
+                                        <div className="w-24">
                                             <input 
                                                 type="text" 
-                                                value={rate.allowedModifiers?.join(', ') || ''}
-                                                onChange={e => handleRateChange(idx, 'allowedModifiers', e.target.value)}
-                                                className="w-full pl-6 p-2 bg-white border border-stone-200 rounded-lg text-xs"
-                                                placeholder="HM, 95"
+                                                value={rate.code}
+                                                onChange={e => handleRateChange(idx, 'code', e.target.value)}
+                                                className="w-full p-2 bg-stone-50 border border-stone-200 rounded-lg font-mono font-bold text-sm"
+                                                placeholder="Code"
                                             />
                                         </div>
-                                    </td>
-                                    <td className="p-2">
-                                        <div className="relative">
-                                            <span className="absolute left-2 top-2 text-stone-400 text-xs">$</span>
+                                        <div className="flex-1">
                                             <input 
-                                                type="number" 
-                                                value={rate.billRate}
-                                                onChange={e => handleRateChange(idx, 'billRate', Number(e.target.value))}
-                                                className="w-full pl-5 p-2 bg-white border border-stone-200 rounded-lg text-xs font-bold"
+                                                type="text" 
+                                                value={rate.description || ''}
+                                                onChange={e => handleRateChange(idx, 'description', e.target.value)}
+                                                className="w-full p-2 bg-transparent border-b border-transparent hover:border-stone-200 focus:border-indigo-300 outline-none text-sm transition-colors"
+                                                placeholder="Description"
                                             />
                                         </div>
-                                    </td>
-                                    <td className="p-2">
-                                        <div className="relative">
-                                            <span className="absolute left-2 top-2 text-stone-400 text-xs">$</span>
-                                            <input 
-                                                type="number" 
-                                                value={rate.contractRate}
-                                                onChange={e => handleRateChange(idx, 'contractRate', Number(e.target.value))}
-                                                className="w-full pl-5 p-2 bg-white border border-stone-200 rounded-lg text-xs font-bold text-emerald-600"
-                                            />
+                                    </div>
+
+                                    <div className="flex items-center space-x-4">
+                                        <div className="text-right">
+                                            <label className="text-[9px] font-bold text-stone-400 uppercase block">Base Contract</label>
+                                            <div className="relative w-24">
+                                                <span className="absolute left-2 top-1.5 text-stone-400 text-xs">$</span>
+                                                <input 
+                                                    type="number" 
+                                                    value={rate.contractRate}
+                                                    onChange={e => handleRateChange(idx, 'contractRate', Number(e.target.value))}
+                                                    className="w-full pl-5 p-1.5 bg-stone-50 border border-stone-200 rounded text-sm font-bold text-emerald-600 text-right"
+                                                />
+                                            </div>
                                         </div>
-                                    </td>
-                                    <td className="p-2 text-center">
-                                        <button onClick={() => removeRate(idx)} className="p-1.5 text-stone-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors">
-                                            <Trash2 size={16} />
+                                        <div className="text-right">
+                                            <label className="text-[9px] font-bold text-stone-400 uppercase block">Base Bill</label>
+                                            <div className="relative w-24">
+                                                <span className="absolute left-2 top-1.5 text-stone-400 text-xs">$</span>
+                                                <input 
+                                                    type="number" 
+                                                    value={rate.billRate}
+                                                    onChange={e => handleRateChange(idx, 'billRate', Number(e.target.value))}
+                                                    className="w-full pl-5 p-1.5 bg-stone-50 border border-stone-200 rounded text-sm font-bold text-stone-700 text-right"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="w-px h-8 bg-stone-200 mx-2"></div>
+                                        <button onClick={() => removeRate(idx)} className="text-stone-300 hover:text-red-500 transition-colors">
+                                            <Trash2 size={18} />
                                         </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                                    </div>
+                                </div>
+
+                                {/* Expanded Details & Overrides */}
+                                {isExpanded && (
+                                    <div className="border-t border-stone-100 bg-stone-50/50 p-4 rounded-b-xl animate-in slide-in-from-top-2">
+                                        
+                                        <div className="grid grid-cols-2 gap-4 mb-6">
+                                            <div>
+                                                <label className="block text-[10px] font-bold text-stone-400 uppercase mb-1">Unit Size (Mins)</label>
+                                                <input 
+                                                    type="number" 
+                                                    value={rate.unitSize}
+                                                    onChange={e => handleRateChange(idx, 'unitSize', Number(e.target.value))}
+                                                    className="w-full p-2 bg-white border border-stone-200 rounded-lg text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-[10px] font-bold text-stone-400 uppercase mb-1">Allowed Modifiers (CSV)</label>
+                                                <input 
+                                                    type="text" 
+                                                    value={rate.allowedModifiers?.join(', ') || ''}
+                                                    onChange={e => handleRateChange(idx, 'allowedModifiers', e.target.value)}
+                                                    className="w-full p-2 bg-white border border-stone-200 rounded-lg text-xs"
+                                                    placeholder="HM, 95, XP"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Overrides Table */}
+                                        <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
+                                            <div className="px-4 py-2 bg-stone-100 border-b border-stone-200 flex justify-between items-center">
+                                                <h5 className="text-xs font-bold text-stone-500 uppercase flex items-center">
+                                                    <MapPin size={12} className="mr-1"/> Regional Rate Overrides
+                                                </h5>
+                                                <button onClick={() => addOverride(idx)} className="text-[10px] font-bold text-indigo-600 hover:underline">
+                                                    + Add Region
+                                                </button>
+                                            </div>
+                                            
+                                            {rate.overrides && rate.overrides.length > 0 ? (
+                                                <div className="divide-y divide-stone-100">
+                                                    {rate.overrides.map((ov, ovIdx) => (
+                                                        <div key={ovIdx} className="p-3 flex items-center space-x-3">
+                                                            <div className="flex-1">
+                                                                <select 
+                                                                    value={ov.officeId}
+                                                                    onChange={e => updateOverride(idx, ovIdx, 'officeId', e.target.value)}
+                                                                    className="w-full p-1.5 bg-stone-50 border border-stone-200 rounded text-xs font-bold"
+                                                                >
+                                                                    {offices.map(off => (
+                                                                        <option key={off.id} value={off.id}>{off.name}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div className="w-24">
+                                                                <input 
+                                                                    type="number"
+                                                                    value={ov.contractRate}
+                                                                    onChange={e => updateOverride(idx, ovIdx, 'contractRate', Number(e.target.value))}
+                                                                    className="w-full p-1.5 bg-white border border-stone-200 rounded text-xs text-right font-mono"
+                                                                    placeholder="Contract"
+                                                                />
+                                                            </div>
+                                                            <div className="w-24">
+                                                                <input 
+                                                                    type="number"
+                                                                    value={ov.billRate}
+                                                                    onChange={e => updateOverride(idx, ovIdx, 'billRate', Number(e.target.value))}
+                                                                    className="w-full p-1.5 bg-white border border-stone-200 rounded text-xs text-right font-mono"
+                                                                    placeholder="Bill"
+                                                                />
+                                                            </div>
+                                                            <button onClick={() => removeOverride(idx, ovIdx)} className="text-stone-300 hover:text-red-500">
+                                                                <X size={14}/>
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <div className="p-4 text-center text-xs text-stone-400 italic">
+                                                    No regional overrides. Base rates apply everywhere.
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
                 </div>
             </section>
 
@@ -243,7 +339,7 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave 
         <div className="px-6 py-4 border-t border-stone-100 bg-stone-50 flex justify-end gap-3">
             <button onClick={onClose} className="px-4 py-2 text-stone-500 font-bold hover:text-stone-700">Cancel</button>
             <button onClick={handleSubmit} className="px-6 py-2 bg-stone-900 text-white font-bold rounded-xl hover:bg-stone-800 shadow-lg flex items-center">
-                <Save size={16} className="mr-2" /> Save Payer
+                <Save size={16} className="mr-2" /> Save Configuration
             </button>
         </div>
 

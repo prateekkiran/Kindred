@@ -52,6 +52,7 @@ export interface Client {
   alias: string; // PHI Safe Name (e.g. L.J. or Client-101)
   dob?: string;
   guardianName?: string;
+  guardianRelationship?: string; // New: Relationship to client
   phone?: string;
   email?: string;
   address?: string;
@@ -65,6 +66,7 @@ export interface Client {
   intakeDate?: string;
   status: 'ACTIVE' | 'WAITLIST' | 'ONBOARDING' | 'INACTIVE';
   avatarUrl?: string;
+  officeIds: string[]; // New: Links client to specific office units
 }
 
 export interface ClientDocument {
@@ -158,6 +160,20 @@ export interface SignatureDetails {
   deviceInfo?: string;
 }
 
+// Security & Compliance Types
+export enum AssentStatus {
+  GIVEN = 'GIVEN',
+  WITHDRAWN = 'WITHDRAWN',
+  UNKNOWN = 'UNKNOWN'
+}
+
+export interface AssentLog {
+  id: string;
+  timestamp: string;
+  status: AssentStatus;
+  notes?: string;
+}
+
 export interface Session {
   id: string;
   seriesId?: string; // For recurring sessions
@@ -186,6 +202,9 @@ export interface Session {
     provider?: SignatureDetails;
     caregiver?: SignatureDetails;
   };
+  // Compliance
+  assentStatus?: AssentStatus; // Current state
+  assentLogs?: AssentLog[]; // History of assent
 }
 
 export interface Unavailability {
@@ -258,14 +277,21 @@ export interface Claim {
   payments?: Payment[];
 }
 
-// Payer & Rates
+// Enhanced Rate Logic
+export interface RateOverride {
+  officeId: string;
+  contractRate: number;
+  billRate: number;
+}
+
 export interface PayerRate {
   code: string; // e.g. "97153"
-  contractRate: number; // e.g. 75.00 (The allowed amount)
-  billRate: number; // e.g. 120.00 (The billed amount)
+  contractRate: number; // BASE allowed amount (Default)
+  billRate: number; // BASE billed amount (Default)
   unitSize: number; // e.g. 15 (minutes)
   description?: string;
   allowedModifiers?: string[];
+  overrides?: RateOverride[]; // Specific rates per office location
 }
 
 export interface Payer {
@@ -331,6 +357,7 @@ export interface Staff {
   credentials: Credential[]; // Enhanced structure
   avatarUrl?: string;
   assignedClientIds?: string[];
+  officeUnits?: string[]; // Now stores Office IDs
   
   // New Fields for Compliance
   npi?: string;
@@ -338,6 +365,7 @@ export interface Staff {
   email?: string;
   phone?: string;
   address?: string;
+  dob?: string;
   hireDate?: string;
   backgroundCheckDate?: string;
 }
@@ -365,8 +393,16 @@ export interface PhaseChange {
 
 // Settings
 export interface SystemSettings {
-  rate97153: number;
-  rate97155: number;
+  // CPT Rate defaults
+  rate97151?: number; // Assessment
+  rate97152?: number; // Supporting Assessment
+  rate97153: number; // Adaptive Behavior
+  rate97154?: number; // Group
+  rate97155: number; // Protocol Mod
+  rate97156?: number; // Family Guidance
+  rate97157?: number; // Multi-Family
+  rate97158?: number; // Group Protocol Mod
+  
   otThreshold: number;
   cancellationWindow: number; // Hours
   clinicName: string;
@@ -401,4 +437,32 @@ export interface Task {
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
   type: 'SIGNATURE' | 'REVIEW' | 'BILLING' | 'CLINICAL';
   isCompleted: boolean;
+}
+
+// NEW: Office Module Types
+export interface Office {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  timezone: string;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
+// NEW: Audit Log Types
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  userId: string;
+  userName: string;
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'VIEW' | 'EXPORT';
+  resourceType: 'CLIENT' | 'SESSION' | 'BILLING' | 'SETTINGS';
+  resourceId: string;
+  details: string;
+  changes?: {
+    field: string;
+    oldValue: any;
+    newValue: any;
+  }[];
 }

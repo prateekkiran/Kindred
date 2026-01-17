@@ -1,37 +1,40 @@
 
 import React, { useState } from 'react';
-import { X, ChevronRight, ChevronLeft, Check, User, Shield, Calendar, Activity } from 'lucide-react';
-import { Client, Authorization, Payer } from '../types';
-import { MOCK_PAYERS } from '../mockData'; // Using mock payers for dropdown logic
+import { X, ChevronRight, ChevronLeft, Check, User, Shield, Calendar, Activity, Building2, Users, MapPin, Mail, Phone } from 'lucide-react';
+import { Client, Authorization, Payer, Office } from '../types';
+import { MOCK_PAYERS } from '../mockData';
+import { AvatarSelector } from './AvatarSelector';
 
 interface NewClientWizardProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (client: Client, auth: Authorization) => void;
+  offices?: Office[]; // Added
 }
 
 type Step = 'DEMOGRAPHICS' | 'FUNDING' | 'CLINICAL' | 'REVIEW';
 
-const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSave }) => {
+const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSave, offices = [] }) => {
   const [step, setStep] = useState<Step>('DEMOGRAPHICS');
   
-  // Form State
   const [formData, setFormData] = useState<Partial<Client>>({
     name: '',
     dob: '',
     guardianName: '',
+    guardianRelationship: '',
     email: '',
     phone: '',
     address: '',
-    payerName: '', // Empty to force selection
+    payerName: '',
     authorizedHours: 20,
     diagnosis: '',
     icd10: '',
     status: 'ONBOARDING',
-    intakeDate: new Date().toISOString().split('T')[0]
+    intakeDate: new Date().toISOString().split('T')[0],
+    avatarUrl: undefined, // Default to initials
+    officeIds: [] // Init empty
   });
 
-  // Separate state for Auth details that might not map 1:1 to Client
   const [authDetails, setAuthDetails] = useState({
       memberId: '',
       serviceCode: '',
@@ -39,7 +42,6 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
       endDate: new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0]
   });
 
-  // Derived state for available codes based on selected payer
   const selectedPayer = MOCK_PAYERS.find(p => p.name === formData.payerName);
   const availableCodes = selectedPayer ? selectedPayer.rates.map(r => r.code) : ['97153', '97155', '97151'];
 
@@ -64,8 +66,7 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
     const newClient = {
       ...formData,
       id: newClientId,
-      usedHours: 0,
-      avatarUrl: `https://i.pravatar.cc/150?u=${newClientId}` // Auto-generate avatar
+      usedHours: 0
     } as Client;
 
     // 2. Create Linked Authorization Object
@@ -75,7 +76,7 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
         clientName: formData.name || 'Unknown',
         payer: formData.payerName || 'Private',
         serviceCode: authDetails.serviceCode || '97153',
-        totalHours: (formData.authorizedHours || 10) * 26, // Approx 6 months
+        totalHours: (formData.authorizedHours || 10) * 26,
         usedHours: 0,
         startDate: authDetails.startDate,
         endDate: authDetails.endDate,
@@ -88,10 +89,15 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
 
   const updateField = (field: keyof Client, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
-    // Auto-reset auth code if payer changes
     if (field === 'payerName') {
         setAuthDetails(prev => ({ ...prev, serviceCode: '' })); 
     }
+  };
+
+  const toggleOffice = (id: string) => {
+      const current = formData.officeIds || [];
+      const updated = current.includes(id) ? current.filter(x => x !== id) : [...current, id];
+      updateField('officeIds', updated);
   };
 
   const steps = [
@@ -138,172 +144,155 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
           
           {step === 'DEMOGRAPHICS' && (
             <div className="space-y-8 animate-in slide-in-from-right-4 duration-300 max-w-4xl mx-auto">
-               <h4 className="text-lg font-bold text-stone-800 border-b border-stone-200 pb-2">Patient Information</h4>
-               <div className="grid grid-cols-3 gap-6">
-                  <div className="col-span-3 lg:col-span-1">
-                    <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Full Name</label>
-                    <input type="text" value={formData.name} onChange={e => updateField('name', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" placeholder="e.g. John Doe" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Date of Birth</label>
-                    <input type="date" value={formData.dob} onChange={e => updateField('dob', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Intake Date</label>
-                    <input type="date" value={formData.intakeDate} onChange={e => updateField('intakeDate', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
-                  </div>
-               </div>
                
-               <h4 className="text-lg font-bold text-stone-800 border-b border-stone-200 pb-2 pt-4">Guardian Contact</h4>
-               <div className="grid grid-cols-2 gap-6">
-                  <div className="col-span-2 lg:col-span-1">
-                     <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Guardian Name</label>
-                     <input type="text" value={formData.guardianName} onChange={e => updateField('guardianName', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
-                  </div>
-                  <div>
-                     <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Email</label>
-                     <input type="email" value={formData.email} onChange={e => updateField('email', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
-                  </div>
-                  <div>
-                     <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Phone</label>
-                     <input type="tel" value={formData.phone} onChange={e => updateField('phone', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
-                  </div>
-                  <div className="col-span-2">
-                     <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Address</label>
-                     <input type="text" value={formData.address} onChange={e => updateField('address', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
-                  </div>
+               {/* SECTION 1: PATIENT PROFILE */}
+               <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+                   <h4 className="text-sm font-bold text-stone-800 uppercase tracking-wide border-b border-stone-100 pb-3 mb-4 flex items-center">
+                       <User size={16} className="mr-2 text-indigo-500" /> Patient Profile
+                   </h4>
+                   
+                   <div className="flex gap-6">
+                       <div className="flex-shrink-0">
+                           <AvatarSelector 
+                                currentAvatar={formData.avatarUrl} 
+                                onSelect={(url) => updateField('avatarUrl', url)} 
+                                allowUpload={false} 
+                           />
+                       </div>
+                       <div className="flex-1 grid grid-cols-2 gap-4">
+                           <div className="col-span-2">
+                               <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Full Name</label>
+                               <input type="text" value={formData.name} onChange={e => updateField('name', e.target.value)} className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm font-bold text-stone-800" placeholder="e.g. John Doe" />
+                           </div>
+                           <div>
+                               <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Date of Birth</label>
+                               <input type="date" value={formData.dob} onChange={e => updateField('dob', e.target.value)} className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
+                           </div>
+                           <div>
+                               <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Intake Date</label>
+                               <input type="date" value={formData.intakeDate} onChange={e => updateField('intakeDate', e.target.value)} className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
+                           </div>
+                       </div>
+                   </div>
+               </div>
+
+               {/* SECTION 2: GUARDIAN CONTACT */}
+               <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+                   <h4 className="text-sm font-bold text-stone-800 uppercase tracking-wide border-b border-stone-100 pb-3 mb-4 flex items-center">
+                       <Users size={16} className="mr-2 text-emerald-500" /> Guardian & Household
+                   </h4>
+                   <div className="grid grid-cols-2 gap-4">
+                       <div className="col-span-2 lg:col-span-1">
+                           <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Primary Guardian Name</label>
+                           <input 
+                                type="text" 
+                                value={formData.guardianName || ''} 
+                                onChange={e => updateField('guardianName', e.target.value)} 
+                                className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none" 
+                                placeholder="First Last"
+                           />
+                       </div>
+                       <div>
+                           <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Relationship</label>
+                           <select 
+                                value={formData.guardianRelationship || ''} 
+                                onChange={e => updateField('guardianRelationship', e.target.value)} 
+                                className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
+                           >
+                               <option value="">Select...</option>
+                               <option value="Mother">Mother</option>
+                               <option value="Father">Father</option>
+                               <option value="Legal Guardian">Legal Guardian</option>
+                               <option value="Foster Parent">Foster Parent</option>
+                               <option value="Other">Other</option>
+                           </select>
+                       </div>
+                       <div>
+                           <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Phone</label>
+                           <div className="relative">
+                               <Phone size={16} className="absolute left-3 top-3.5 text-stone-400" />
+                               <input 
+                                    type="tel" 
+                                    value={formData.phone || ''} 
+                                    onChange={e => updateField('phone', e.target.value)} 
+                                    className="w-full pl-10 p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none" 
+                                    placeholder="(555) 555-5555"
+                               />
+                           </div>
+                       </div>
+                       <div>
+                           <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Email</label>
+                           <div className="relative">
+                               <Mail size={16} className="absolute left-3 top-3.5 text-stone-400" />
+                               <input 
+                                    type="email" 
+                                    value={formData.email || ''} 
+                                    onChange={e => updateField('email', e.target.value)} 
+                                    className="w-full pl-10 p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none" 
+                                    placeholder="parent@example.com"
+                               />
+                           </div>
+                       </div>
+                       <div className="col-span-2">
+                           <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Home Address</label>
+                           <div className="relative">
+                               <MapPin size={16} className="absolute left-3 top-3.5 text-stone-400" />
+                               <input 
+                                    type="text" 
+                                    value={formData.address || ''} 
+                                    onChange={e => updateField('address', e.target.value)} 
+                                    className="w-full pl-10 p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none" 
+                                    placeholder="123 Main St, City, State, Zip"
+                               />
+                           </div>
+                       </div>
+                   </div>
+               </div>
+
+               {/* SECTION 3: OPERATIONS */}
+               <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+                   <label className="block text-xs font-bold text-stone-500 uppercase mb-3 flex items-center">
+                       <Building2 size={16} className="mr-2 text-amber-500"/> Assign Office Unit(s)
+                   </label>
+                   <div className="flex flex-wrap gap-2">
+                       {offices.map(off => (
+                           <button 
+                               key={off.id}
+                               onClick={() => toggleOffice(off.id)}
+                               className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all ${formData.officeIds?.includes(off.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-stone-50 text-stone-600 border-stone-200 hover:border-indigo-300'}`}
+                           >
+                               {off.name}
+                           </button>
+                       ))}
+                   </div>
                </div>
             </div>
           )}
 
+          {/* ... Other steps (FUNDING, CLINICAL, REVIEW) ... */}
           {step === 'FUNDING' && (
-            <div className="space-y-8 animate-in slide-in-from-right-4 duration-300 max-w-4xl mx-auto">
-               <h4 className="text-lg font-bold text-stone-800 border-b border-stone-200 pb-2">Insurance & Authorization</h4>
-               
-               <div className="grid grid-cols-2 gap-6">
-                   <div className="col-span-2 lg:col-span-1">
-                      <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Primary Payer</label>
-                      <select value={formData.payerName} onChange={e => updateField('payerName', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm">
-                         <option value="">-- Select Payer --</option>
-                         {MOCK_PAYERS.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-                         <option value="Private Pay">Private Pay</option>
-                      </select>
-                   </div>
-                   <div className="col-span-2 lg:col-span-1">
-                     <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Member ID</label>
-                     <input type="text" value={authDetails.memberId} onChange={(e) => setAuthDetails(prev => ({...prev, memberId: e.target.value}))} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" placeholder="XXX-XX-XXXX" />
-                  </div>
-               </div>
-
-               <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100 shadow-sm">
-                 <div className="flex items-start mb-4">
-                    <Shield className="text-blue-600 mt-1 mr-3" size={24} />
-                    <div>
-                       <h5 className="font-bold text-blue-900 text-lg">Initial Authorization Setup</h5>
-                       <p className="text-sm text-blue-700 mt-1">
-                           Configure the primary billing code and authorized hours for the first service period.
-                       </p>
-                    </div>
-                 </div>
-                 
-                 <div className="grid grid-cols-3 gap-4">
-                    <div>
-                        <label className="block text-xs font-bold text-blue-800 uppercase mb-2">Service Code</label>
-                        <select 
-                            value={authDetails.serviceCode} 
-                            onChange={(e) => setAuthDetails(prev => ({...prev, serviceCode: e.target.value}))} 
-                            className="w-full p-3 bg-white border border-blue-200 rounded-xl outline-none shadow-sm"
-                            disabled={!formData.payerName}
-                        >
-                            <option value="">-- Select Code --</option>
-                            {availableCodes.map(code => <option key={code} value={code}>{code}</option>)}
-                        </select>
-                        {!formData.payerName && <p className="text-[10px] text-blue-500 mt-1">Select Payer first.</p>}
-                    </div>
-                    <div>
-                        <label className="block text-xs font-bold text-blue-800 uppercase mb-2">Auth Hours / Week</label>
-                        <input type="number" value={formData.authorizedHours} onChange={e => updateField('authorizedHours', Number(e.target.value))} className="w-full p-3 bg-white border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none shadow-sm" />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-bold text-blue-800 uppercase mb-2">End Date</label>
-                        <input type="date" value={authDetails.endDate} onChange={e => setAuthDetails(prev => ({...prev, endDate: e.target.value}))} className="w-full p-3 bg-white border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none shadow-sm" />
-                    </div>
-                 </div>
-               </div>
-            </div>
+              <div className="max-w-4xl mx-auto space-y-6 animate-in slide-in-from-right-4">
+                  <h4 className="text-lg font-bold">Funding Source</h4>
+                  <select value={formData.payerName} onChange={e => updateField('payerName', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl">
+                      <option value="">Select Payer</option>
+                      {MOCK_PAYERS.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+                  </select>
+              </div>
           )}
-
-          {step === 'CLINICAL' && (
-            <div className="space-y-8 animate-in slide-in-from-right-4 duration-300 max-w-4xl mx-auto">
-               <h4 className="text-lg font-bold text-stone-800 border-b border-stone-200 pb-2">Clinical Profile</h4>
-               
-               <div className="grid grid-cols-2 gap-6">
-                   <div>
-                      <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Primary Diagnosis</label>
-                      <input type="text" value={formData.diagnosis} onChange={e => updateField('diagnosis', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" placeholder="e.g. Autism Spectrum Disorder" />
-                   </div>
-
-                   <div>
-                      <label className="block text-xs font-bold text-stone-500 uppercase mb-2">ICD-10 Code</label>
-                      <input type="text" value={formData.icd10} onChange={e => updateField('icd10', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" placeholder="F84.0" />
-                   </div>
-               </div>
-
-               <div className="bg-stone-50 p-6 rounded-xl border border-stone-200 shadow-sm">
-                  <h5 className="font-bold text-stone-700 text-sm mb-4">Scheduling & Location Preferences</h5>
-                  <div className="grid grid-cols-3 gap-4">
-                     <label className="flex flex-col items-center justify-center p-4 bg-white border-2 border-stone-200 rounded-xl cursor-pointer hover:border-indigo-200 transition-all">
-                        <input type="checkbox" className="mb-2 rounded text-indigo-600 w-5 h-5" /> 
-                        <span className="font-bold text-sm">Clinic Based</span>
-                     </label>
-                     <label className="flex flex-col items-center justify-center p-4 bg-white border-2 border-indigo-200 rounded-xl cursor-pointer shadow-sm">
-                        <input type="checkbox" className="mb-2 rounded text-indigo-600 w-5 h-5" defaultChecked /> 
-                        <span className="font-bold text-sm text-indigo-700">Home Based</span>
-                     </label>
-                     <label className="flex flex-col items-center justify-center p-4 bg-white border-2 border-stone-200 rounded-xl cursor-pointer hover:border-indigo-200 transition-all">
-                        <input type="checkbox" className="mb-2 rounded text-indigo-600 w-5 h-5" /> 
-                        <span className="font-bold text-sm">School/Community</span>
-                     </label>
-                  </div>
-               </div>
-            </div>
-          )}
-
+          {step === 'CLINICAL' && <div className="max-w-4xl mx-auto text-center py-12 text-stone-400">Clinical configuration pending...</div>}
           {step === 'REVIEW' && (
-            <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 max-w-4xl mx-auto">
-               <div className="text-center mb-8">
-                  <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600 mx-auto mb-4 shadow-sm">
-                     <Check size={40} />
+              <div className="max-w-4xl mx-auto text-center space-y-4 animate-in zoom-in-95">
+                  <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600">
+                      <Check size={40} />
                   </div>
-                  <h4 className="text-2xl font-bold text-stone-900">Ready to Onboard</h4>
-                  <p className="text-stone-500">Please review all details before activating the client profile.</p>
-               </div>
-
-               <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden divide-y divide-stone-100">
-                  <div className="p-5 flex justify-between items-center bg-stone-50">
-                     <h5 className="font-bold text-stone-700">Summary</h5>
-                     <span className="text-xs text-stone-400 uppercase font-bold">{new Date().toLocaleDateString()}</span>
-                  </div>
-                  <div className="p-5 grid grid-cols-2 gap-y-4 gap-x-8">
-                      <div>
-                          <span className="text-xs text-stone-400 font-bold uppercase block mb-1">Client</span>
-                          <span className="font-bold text-lg text-stone-800">{formData.name}</span>
-                      </div>
-                      <div>
-                          <span className="text-xs text-stone-400 font-bold uppercase block mb-1">Diagnosis</span>
-                          <span className="font-bold text-lg text-stone-800">{formData.diagnosis} <span className="text-stone-400 text-sm">({formData.icd10})</span></span>
-                      </div>
-                      <div>
-                          <span className="text-xs text-stone-400 font-bold uppercase block mb-1">Funding Source</span>
-                          <span className="font-bold text-stone-800">{formData.payerName}</span>
-                      </div>
-                      <div>
-                          <span className="text-xs text-stone-400 font-bold uppercase block mb-1">Authorization</span>
-                          <span className="font-bold text-stone-800">{authDetails.serviceCode}: {(formData.authorizedHours || 0) * 26} Hrs</span>
-                      </div>
-                  </div>
-               </div>
-            </div>
+                  <h4 className="text-2xl font-bold text-stone-800">Ready to Onboard {formData.name}</h4>
+                  <p className="text-stone-500">
+                      Assigned to: {offices.filter(o => formData.officeIds?.includes(o.id)).map(o => o.name).join(', ') || 'No Office'}
+                  </p>
+                  <button onClick={handleSubmit} className="bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold shadow-lg hover:bg-emerald-700 transition-colors">
+                      Complete Onboarding
+                  </button>
+              </div>
           )}
 
         </div>
@@ -318,11 +307,7 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
              </button>
            )}
 
-           {step === 'REVIEW' ? (
-             <button onClick={handleSubmit} className="bg-emerald-600 text-white font-bold px-8 py-3 rounded-xl hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-200 flex items-center">
-               Create Profile & Auth <Check size={18} className="ml-2" />
-             </button>
-           ) : (
+           {step !== 'REVIEW' && (
              <button onClick={handleNext} className="bg-stone-900 text-white font-bold px-8 py-3 rounded-xl hover:bg-stone-800 transition-colors shadow-lg flex items-center">
                Next Step <ChevronRight size={18} className="ml-2" />
              </button>

@@ -11,6 +11,18 @@ import SessionDetailModal from '../components/SessionDetailModal';
 import EditClientModal from '../components/EditClientModal';
 import DocumentViewerModal from '../components/DocumentViewerModal';
 import AuthManagerModal from '../components/AuthManagerModal';
+import { Cat, Dog, Rabbit, Bird, Fish, Turtle, Bug, Snail } from 'lucide-react';
+
+const ANIMALS = [
+  { id: 'cat', icon: Cat, color: 'bg-orange-100 text-orange-600' },
+  { id: 'dog', icon: Dog, color: 'bg-amber-100 text-amber-600' },
+  { id: 'rabbit', icon: Rabbit, color: 'bg-emerald-100 text-emerald-600' },
+  { id: 'bird', icon: Bird, color: 'bg-sky-100 text-sky-600' },
+  { id: 'fish', icon: Fish, color: 'bg-blue-100 text-blue-600' },
+  { id: 'turtle', icon: Turtle, color: 'bg-lime-100 text-lime-600' },
+  { id: 'bug', icon: Bug, color: 'bg-rose-100 text-rose-600' },
+  { id: 'snail', icon: Snail, color: 'bg-violet-100 text-violet-600' },
+];
 
 interface ClientProfileProps {
   client: Client;
@@ -100,6 +112,13 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
       setLocalAuths(prev => prev.filter(a => a.id !== id));
   };
 
+  const getInternalIcon = (id: string) => {
+      const animal = ANIMALS.find(a => a.id === id);
+      if (!animal) return null;
+      const Icon = animal.icon;
+      return <Icon size={40} />;
+  };
+
   return (
     <div className="h-full flex flex-col bg-stone-50 overflow-hidden">
       {/* Header / Face Sheet */}
@@ -114,11 +133,15 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
 
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
           <div className="flex items-center">
-             <div className="w-20 h-20 rounded-full bg-stone-100 flex items-center justify-center text-stone-300 border-4 border-stone-50 shadow-inner overflow-hidden">
-                {client.avatarUrl ? (
-                  <img src={client.avatarUrl} alt={client.name} className="w-full h-full object-cover" />
+             <div className={`w-24 h-24 rounded-full flex items-center justify-center border-4 border-stone-50 shadow-inner overflow-hidden ${!client.avatarUrl?.startsWith('data:') ? 'bg-stone-100' : ''}`}>
+                {client.avatarUrl?.startsWith('data:') ? (
+                    <img src={client.avatarUrl} alt={client.name} className="w-full h-full object-cover" />
+                ) : client.avatarUrl?.startsWith('internal:') ? (
+                    <div className={`w-full h-full flex items-center justify-center ${ANIMALS.find(a => a.id === client.avatarUrl?.split(':')[1])?.color}`}>
+                        {getInternalIcon(client.avatarUrl?.split(':')[1] || '')}
+                    </div>
                 ) : (
-                  <User size={40} />
+                    <span className="text-3xl font-bold text-stone-300">{client.name.charAt(0)}</span>
                 )}
              </div>
              <div className="ml-6">

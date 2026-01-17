@@ -14,7 +14,8 @@
     "recharts": "^3.5.1",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
-    "marked": "^15.0.6"
+    "marked": "^15.0.6",
+    "luxon": "^3.4.4"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

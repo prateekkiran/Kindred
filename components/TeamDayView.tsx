@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Session, Staff, Unavailability } from '../types';
 import { Clock, Coffee, AlertOctagon, Trash2, Copy, MousePointer2 } from 'lucide-react';
+import { toWallTime, SYSTEM_TIMEZONE } from '../services/dateUtils';
 
 interface TeamDayViewProps {
   currentDate: Date;
@@ -13,6 +14,7 @@ interface TeamDayViewProps {
   onDeleteUnavailability?: (id: string) => void;
   onCopy?: (session: Session) => void;
   clipboardSession?: Session | null;
+  timezone: string; // New
 }
 
 const TeamDayView: React.FC<TeamDayViewProps> = ({ 
@@ -24,7 +26,8 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
     onEmptySlotClick,
     onDeleteUnavailability,
     onCopy,
-    clipboardSession
+    clipboardSession,
+    timezone
 }) => {
   const [now, setNow] = useState(new Date());
   const [hoveredSlot, setHoveredSlot] = useState<{staffId: string, top: number} | null>(null);
@@ -38,10 +41,10 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
   const hours = Array.from({ length: 11 }, (_, i) => 8 + i); // 8 AM to 6 PM
 
   const getStyle = (startStr: string, durationMinutes: number) => {
-      const start = new Date(startStr);
-      const startHour = start.getHours();
-      const startMin = start.getMinutes();
-      const topOffset = ((startHour - 8) * 60 + startMin) * 1.5;
+      const wallTime = toWallTime(startStr, timezone);
+      const minutesFrom8AM = wallTime.minutesFromMidnight - (8 * 60); // 8AM start offset
+      
+      const topOffset = Math.max(0, minutesFrom8AM) * 1.5;
       const height = durationMinutes * 1.5;
       return { top: `${topOffset}px`, height: `${height}px` };
   };
@@ -81,10 +84,12 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
   };
 
   const CurrentTimeLine = () => {
-      const currentHour = now.getHours();
+      const wallNow = toWallTime(new Date().toISOString(), timezone);
+      const currentHour = wallNow.obj.hour;
+      
       if (currentHour < 8 || currentHour > 18) return null;
       
-      const minutes = now.getMinutes();
+      const minutes = wallNow.obj.minute;
       const topOffset = ((currentHour - 8) * 60 + minutes) * 1.5;
       
       return (
@@ -128,18 +133,17 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
                 {staffList.map(staff => {
                     const isHoveredCol = clipboardSession && hoveredSlot && hoveredSlot.staffId === staff.id;
 
+                    // Filter logic using timezone aware matching
                     const daySessions = sessions.filter(s => {
-                        const sDate = new Date(s.startTime);
-                        return sDate.getDate() === currentDate.getDate() && 
-                               sDate.getMonth() === currentDate.getMonth() && 
+                        const sWall = toWallTime(s.startTime, timezone);
+                        return sWall.obj.hasSame(currentDate, 'day') && 
                                s.staffId === staff.id &&
                                s.status !== 'CANCELLED';
                     });
 
                     const dayBlocks = unavailability.filter(u => {
-                        const uDate = new Date(u.startTime);
-                        return uDate.getDate() === currentDate.getDate() && 
-                               uDate.getMonth() === currentDate.getMonth() && 
+                        const uWall = toWallTime(u.startTime, timezone);
+                        return uWall.obj.hasSame(currentDate, 'day') && 
                                u.staffId === staff.id;
                     });
 
@@ -190,6 +194,7 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
 
                             {daySessions.map(session => {
                                 const isCompleted = session.status === 'COMPLETED';
+                                const wallTime = toWallTime(session.startTime, timezone);
                                 return (
                                     <div 
                                         key={session.id}
@@ -214,7 +219,7 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
                                         </div>
                                         <div className="flex items-center opacity-80 text-[10px] truncate">
                                             <Clock size={10} className="mr-1 flex-shrink-0" />
-                                            {new Date(session.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                            {wallTime.displayTime}
                                         </div>
                                     </div>
                                 );

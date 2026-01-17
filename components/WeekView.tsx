@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Session, Staff, Unavailability } from '../types';
 import { Clock, MapPin, Coffee, AlertOctagon, Copy, MousePointer2 } from 'lucide-react';
+import { toWallTime, SYSTEM_TIMEZONE } from '../services/dateUtils';
 
 interface WeekViewProps {
   currentDate: Date;
@@ -13,6 +14,7 @@ interface WeekViewProps {
   onEmptySlotClick?: (date: Date, time: string, staffId: string) => void;
   onCopy?: (session: Session) => void;
   clipboardSession?: Session | null;
+  timezone: string; // New
 }
 
 const WeekView: React.FC<WeekViewProps> = ({ 
@@ -24,7 +26,8 @@ const WeekView: React.FC<WeekViewProps> = ({
     onSessionClick,
     onEmptySlotClick,
     onCopy,
-    clipboardSession
+    clipboardSession,
+    timezone
 }) => {
   const staff = staffList.find(s => s.id === selectedStaffId);
   const [now, setNow] = useState(new Date());
@@ -42,7 +45,6 @@ const WeekView: React.FC<WeekViewProps> = ({
     const dates = [];
     const curr = new Date(baseDate); 
     const first = curr.getDate() - curr.getDay() + 1; // Start Monday
-    // Adjust if Sunday (0) to get previous Monday
     const startOffset = curr.getDay() === 0 ? -6 : 1; 
     const monday = new Date(curr.setDate(curr.getDate() - curr.getDay() + startOffset));
 
@@ -57,12 +59,14 @@ const WeekView: React.FC<WeekViewProps> = ({
   const weekDates = getWeekDates(currentDate);
   const hours = Array.from({ length: 11 }, (_, i) => 8 + i);
 
+  // Helper to convert ISO string to pixels from top (8AM)
   const getStyle = (startStr: string, durationMinutes: number) => {
-      const start = new Date(startStr);
-      const startHour = start.getHours();
-      const startMin = start.getMinutes();
-      const topOffset = ((startHour - 8) * 60 + startMin) * 1.5;
+      const wallTime = toWallTime(startStr, timezone);
+      const minutesFrom8AM = wallTime.minutesFromMidnight - (8 * 60); // 8AM start offset
+      
+      const topOffset = Math.max(0, minutesFrom8AM) * 1.5; // 1.5px per minute
       const height = durationMinutes * 1.5;
+      
       return { top: `${topOffset}px`, height: `${height}px` };
   };
 
@@ -72,9 +76,16 @@ const WeekView: React.FC<WeekViewProps> = ({
       const gapMinutes = (nextStart - prevEnd) / 60000;
       if (gapMinutes <= 0) return null;
       
-      const prevEndHour = new Date(prevEnd).getHours();
-      const prevEndMin = new Date(prevEnd).getMinutes();
-      const topOffset = ((prevEndHour - 8) * 60 + prevEndMin) * 1.5;
+      // We calculate position based on prev session end time in correct timezone
+      // However, simplified approach: use getStyle of next start minus gap height?
+      // Better: Calculate end of previous session in target timezone
+      
+      // Let's use the toWallTime utility on the UTC end timestamp
+      const prevEndISO = new Date(prevEnd).toISOString();
+      const wallTime = toWallTime(prevEndISO, timezone);
+      const minutesFrom8AM = wallTime.minutesFromMidnight - (8 * 60);
+      
+      const topOffset = Math.max(0, minutesFrom8AM) * 1.5;
       const height = gapMinutes * 1.5;
 
       return {
@@ -120,9 +131,13 @@ const WeekView: React.FC<WeekViewProps> = ({
   };
 
   const CurrentTimeLine = () => {
-      const currentHour = now.getHours();
+      // Must calculate "now" in the target timezone
+      const wallNow = toWallTime(new Date().toISOString(), timezone);
+      const currentHour = wallNow.obj.hour;
+      
       if (currentHour < 8 || currentHour > 18) return null;
-      const minutes = now.getMinutes();
+      
+      const minutes = wallNow.obj.minute;
       const topOffset = ((currentHour - 8) * 60 + minutes) * 1.5;
       
       return (
@@ -146,7 +161,7 @@ const WeekView: React.FC<WeekViewProps> = ({
   return (
     <div className={`bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-[700px] transition-all duration-300 ${clipboardSession ? 'ring-4 ring-indigo-100 ring-offset-2' : ''}`}>
         <div className="flex border-b border-stone-100 bg-stone-50">
-            <div className="w-16 border-r border-stone-100 p-4 text-xs font-bold text-stone-400">GMT</div>
+            <div className="w-16 border-r border-stone-100 p-4 text-xs font-bold text-stone-400">{timezone === SYSTEM_TIMEZONE ? 'LOCAL' : 'ZONE'}</div>
             {weekDates.map(date => (
                 <div key={date.toISOString()} className="flex-1 p-3 text-center border-r border-stone-100 last:border-r-0">
                     <div className="text-xs font-bold text-stone-500 uppercase">{date.toLocaleDateString('en-US', { weekday: 'short' })}</div>
@@ -171,14 +186,18 @@ const WeekView: React.FC<WeekViewProps> = ({
                     const isToday = date.getDate() === now.getDate() && date.getMonth() === now.getMonth();
                     const isHoveredCol = clipboardSession && hoveredSlot && hoveredSlot.date.toDateString() === date.toDateString();
 
+                    // Filter Logic: Must check date in target timezone
                     const daySessions = sessions.filter(s => {
-                        const sDate = new Date(s.startTime);
-                        return sDate.getDate() === date.getDate() && sDate.getMonth() === date.getMonth() && s.staffId === staff.id;
+                        const sWall = toWallTime(s.startTime, timezone);
+                        const sDate = new Date(sWall.date); // This creates a local date 00:00, sufficient for comparison
+                        // Need strict day comparison
+                        return sWall.obj.hasSame(date, 'day') && s.staffId === staff.id;
                     }).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
 
                     const dayBlocks = unavailability.filter(u => {
-                        const uDate = new Date(u.startTime);
-                        return uDate.getDate() === date.getDate() && uDate.getMonth() === date.getMonth() && u.staffId === staff.id;
+                        // Similar logic for unavailability
+                        const uWall = toWallTime(u.startTime, timezone);
+                        return uWall.obj.hasSame(date, 'day') && u.staffId === staff.id;
                     });
 
                     return (
@@ -237,6 +256,7 @@ const WeekView: React.FC<WeekViewProps> = ({
 
                                 const isCompleted = session.status === 'COMPLETED';
                                 const isCancelled = session.status === 'CANCELLED';
+                                const wallTime = toWallTime(session.startTime, timezone);
 
                                 return (
                                     <React.Fragment key={session.id}>
@@ -263,7 +283,7 @@ const WeekView: React.FC<WeekViewProps> = ({
                                             </div>
                                             <div className="flex items-center opacity-80 text-[10px]">
                                                 <Clock size={10} className="mr-1" />
-                                                {new Date(session.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                                {wallTime.displayTime}
                                             </div>
                                             {session.seriesId && <div className="absolute top-1 right-1 w-2 h-2 bg-indigo-300 rounded-full" />}
                                         </div>

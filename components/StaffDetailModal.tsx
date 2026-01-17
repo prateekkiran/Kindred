@@ -10,6 +10,10 @@ interface StaffDetailModalProps {
   onSave: (updatedStaff: Staff) => void;
 }
 
+const AVATAR_SEEDS = [
+    'Felix', 'Aneka', 'Willow', 'Jasper', 'Zoe', 'Max', 'Luna', 'Oliver'
+];
+
 const StaffDetailModal: React.FC<StaffDetailModalProps> = ({ isOpen, onClose, staff, onSave }) => {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [formData, setFormData] = useState<Staff>(staff);
@@ -34,17 +38,6 @@ const StaffDetailModal: React.FC<StaffDetailModalProps> = ({ isOpen, onClose, st
 
   const handleChange = (field: keyof Staff, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (file) {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-              setFormData(prev => ({ ...prev, avatarUrl: reader.result as string }));
-          };
-          reader.readAsDataURL(file);
-      }
   };
 
   const addCredential = () => {
@@ -129,25 +122,22 @@ const StaffDetailModal: React.FC<StaffDetailModalProps> = ({ isOpen, onClose, st
             {/* STEP 1: PROFILE */}
             {step === 1 && (
                 <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
-                    <div className="flex items-center space-x-6">
-                        <div className="relative group cursor-pointer">
-                            <label htmlFor="avatar-upload" className="cursor-pointer">
-                                <div className="w-24 h-24 rounded-full bg-white border-4 border-stone-100 shadow-sm overflow-hidden flex items-center justify-center relative">
-                                    {formData.avatarUrl ? (
-                                        <img src={formData.avatarUrl} alt={formData.name} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <User size={40} className="text-stone-300" />
-                                    )}
-                                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <Upload size={24} className="text-white" />
-                                    </div>
-                                </div>
-                            </label>
-                            <input id="avatar-upload" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-                        </div>
-                        <div>
-                            <h4 className="font-bold text-stone-800">Profile Photo</h4>
-                            <p className="text-xs text-stone-500 max-w-xs mt-1">Upload a professional headshot. Visible to clients.</p>
+                    <div>
+                        <h4 className="font-bold text-stone-800 text-sm mb-3">Profile Avatar</h4>
+                        <div className="flex flex-wrap gap-3">
+                            {AVATAR_SEEDS.map(seed => {
+                                const url = `https://api.dicebear.com/7.x/avataaars/svg?seed=${seed}`;
+                                const isSelected = formData.avatarUrl?.includes(seed); 
+                                return (
+                                    <button 
+                                        key={seed}
+                                        onClick={() => handleChange('avatarUrl', url)}
+                                        className={`w-12 h-12 rounded-full border-4 overflow-hidden transition-all ${isSelected ? 'border-indigo-600 shadow-md scale-110' : 'border-stone-100 hover:border-stone-300 opacity-80 hover:opacity-100'}`}
+                                    >
+                                        <img src={url} alt={seed} className="w-full h-full object-cover" />
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 

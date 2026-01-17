@@ -1,14 +1,15 @@
 
 import React, { useState, useEffect } from 'react';
-import { MapPin, Clock, AlertTriangle, Plus, XCircle, Play, Sparkles, ChevronLeft, ChevronRight, Edit2, Filter, LayoutList, Calendar as CalendarIcon, AlertOctagon, List, UserPlus, MoreHorizontal, X, UserX, Columns, Copy, Clipboard, Check, PieChart, Users, EyeOff, MousePointer2 } from 'lucide-react';
-import { Session, SessionStatus, Authorization, Client, Staff, CancellationReason, Unavailability, WaitlistRequest, Program } from '../types';
-import { MOCK_COVERAGE_RECOMMENDATIONS } from '../mockData';
+import { MapPin, Clock, AlertTriangle, Plus, XCircle, Play, Sparkles, ChevronLeft, ChevronRight, Edit2, Filter, LayoutList, Calendar as CalendarIcon, AlertOctagon, List, UserPlus, MoreHorizontal, X, UserX, Columns, Copy, Clipboard, Check, PieChart, Users, EyeOff, MousePointer2, Globe } from 'lucide-react';
+import { Session, SessionStatus, Authorization, Client, Staff, CancellationReason, Unavailability, WaitlistRequest, Program, Office } from '../types';
+import { MOCK_COVERAGE_RECOMMENDATIONS, MOCK_OFFICES } from '../mockData';
 import AddSessionModal from '../components/AddSessionModal';
 import CoverageModal from '../components/CoverageModal';
 import RouteOptimizerModal from '../components/RouteOptimizerModal';
 import WeekView from '../components/WeekView';
 import AvailabilityModal from '../components/AvailabilityModal';
 import TeamDayView from '../components/TeamDayView';
+import { SYSTEM_TIMEZONE, toWallTime } from '../services/dateUtils';
 
 interface ScheduleProps {
   sessions: Session[];
@@ -23,9 +24,12 @@ interface ScheduleProps {
   setUnavailability?: React.Dispatch<React.SetStateAction<Unavailability[]>>;
   waitlist?: WaitlistRequest[];
   onWaitlistPromote?: (waitlistId: string) => void;
-  isPrivacyMode?: boolean; // Added
-  programs: Program[]; // Added programs prop
+  isPrivacyMode?: boolean; 
+  programs: Program[];
 }
+
+// In a real app, offices would be passed down as props
+const offices: Office[] = MOCK_OFFICES;
 
 const Schedule: React.FC<ScheduleProps> = ({ 
     sessions, 
@@ -44,6 +48,7 @@ const Schedule: React.FC<ScheduleProps> = ({
     programs
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [displayTimezone, setDisplayTimezone] = useState<string>(SYSTEM_TIMEZONE);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [coverageModalOpen, setCoverageModalOpen] = useState(false);
   const [optimizerModalOpen, setOptimizerModalOpen] = useState(false);
@@ -53,7 +58,7 @@ const Schedule: React.FC<ScheduleProps> = ({
   const [sessionToEdit, setSessionToEdit] = useState<Session | null>(null);
   const [prefillData, setPrefillData] = useState<Partial<Session> | null>(null);
   const [selectedStaffId, setSelectedStaffId] = useState<string>('ALL');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'RBT' | 'BCBA'>('ALL'); // Role Filter State
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'RBT' | 'BCBA'>('ALL'); 
   const [viewMode, setViewMode] = useState<'TIMELINE' | 'WEEK' | 'TEAM_DAY'>('TIMELINE');
   const [showWaitlist, setShowWaitlist] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -85,7 +90,10 @@ const Schedule: React.FC<ScheduleProps> = ({
 
   // Filter sessions by Date AND Staff (For Timeline View)
   const filteredSessions = sessions.filter(s => {
-      const sessionDate = new Date(s.startTime);
+      // Use wall time conversion for accurate day filtering in the selected timezone
+      const wallTime = toWallTime(s.startTime, displayTimezone);
+      const sessionDate = new Date(wallTime.date); 
+      
       const isSameDay = sessionDate.getDate() === currentDate.getDate() &&
                         sessionDate.getMonth() === currentDate.getMonth() &&
                         sessionDate.getFullYear() === currentDate.getFullYear();
@@ -215,16 +223,18 @@ const Schedule: React.FC<ScheduleProps> = ({
   const handleEmptySlotClick = (date: Date, time: string, staffId: string) => {
       if (clipboard) {
           // Paste Mode
+          // Note: "time" passed here is already formatted for the display timezone
+          // Need to reconstruct full ISO string for the modal prefill which expects Wall Time strings
+          // The modal then handles the conversion back to UTC
+          
           setPrefillData({
               clientId: clipboard.clientId,
-              startTime: `${date.toISOString().split('T')[0]}T${time}`,
+              startTime: `${date.toISOString().split('T')[0]}T${time}`, 
               staffId: staffId,
               durationMinutes: clipboard.durationMinutes,
-              notes: '' // Do not copy notes
+              notes: '' 
           });
-          // Note: Notes are intentionally cleared for new session
       } else {
-          // Normal Click
           setPrefillData({
               startTime: `${date.toISOString().split('T')[0]}T${time}`,
               staffId: staffId
@@ -235,7 +245,6 @@ const Schedule: React.FC<ScheduleProps> = ({
 
   const handleCopySession = (session: Session) => {
       setClipboard(session);
-      // Auto-switch to Grid View if in Timeline to facilitate pasting
       if (viewMode === 'TIMELINE') {
           setViewMode('TEAM_DAY');
       }
@@ -248,12 +257,12 @@ const Schedule: React.FC<ScheduleProps> = ({
       {clipboard && (
           <div 
             className="absolute inset-0 bg-stone-900/30 z-20 backdrop-blur-[1px] animate-in fade-in duration-300"
-            onClick={() => setClipboard(null)} // Click outside to cancel
+            onClick={() => setClipboard(null)} 
           />
       )}
 
       <div className="flex-1 p-6 overflow-y-auto flex flex-col h-full relative" onClick={() => setActiveMenuId(null)}>
-        {/* Controls - Dimmed when pasting */}
+        {/* Controls */}
         <div className={`transition-opacity duration-300 flex-shrink-0 ${clipboard ? 'opacity-25 pointer-events-none filter blur-[1px]' : 'opacity-100'}`}>
             <header className="mb-8 flex justify-between items-end">
                 <div>
@@ -268,6 +277,22 @@ const Schedule: React.FC<ScheduleProps> = ({
                     </div>
                     <button onClick={() => setCurrentDate(new Date())} className="text-xs font-bold text-indigo-600 hover:underline" title="Jump to Today">Today</button>
                     
+                    {/* Timezone Selector */}
+                    <div className="flex items-center space-x-2 pl-4 border-l border-stone-200">
+                        <Globe size={16} className="text-stone-400" />
+                        <select 
+                            value={displayTimezone} 
+                            onChange={(e) => setDisplayTimezone(e.target.value)}
+                            className="text-xs font-bold text-stone-600 bg-transparent outline-none cursor-pointer hover:text-indigo-600"
+                        >
+                            <option value={SYSTEM_TIMEZONE}>My Local Time ({SYSTEM_TIMEZONE})</option>
+                            <option disabled>--- Offices ---</option>
+                            {offices.map(o => (
+                                <option key={o.id} value={o.timezone}>{o.name} ({o.timezone})</option>
+                            ))}
+                        </select>
+                    </div>
+
                     {/* Utilization Widget */}
                     <div className="flex items-center space-x-2 pl-4 border-l border-stone-200" title="Percentage of total staff capacity utilized for the current view">
                         <PieChart size={16} className="text-stone-400" />
@@ -322,13 +347,12 @@ const Schedule: React.FC<ScheduleProps> = ({
             </header>
         </div>
 
-        {/* View Container - Elevated Z-Index when pasting */}
+        {/* View Container */}
         <div className={`flex-1 relative transition-all duration-300 ${clipboard ? 'z-30 scale-[1.01]' : 'z-0'}`}>
             {viewMode === 'TIMELINE' ? (
                 <div className="space-y-6 relative pl-8 border-l-2 border-stone-200 min-h-[400px]">
                     {sortedSessions.map((session: Session) => {
-                    const date = new Date(session.startTime);
-                    const timeString = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    const wallTime = toWallTime(session.startTime, displayTimezone);
                     const cardStyle = session.status === SessionStatus.CANCELLED ? 'bg-stone-100 text-stone-400 border-stone-200 opacity-60' : getBurnoutColor(session.burnoutRiskScore);
                     const isCompleted = session.status === SessionStatus.COMPLETED;
                     const staffMember = staffList.find(s => s.id === session.staffId);
@@ -346,7 +370,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                                 </h3>
                                 <div className="flex items-center text-sm mt-1 opacity-80">
                                 <Clock size={14} className="mr-1" />
-                                <span>{timeString} ({session.durationMinutes} min)</span>
+                                <span>{wallTime.displayTime} ({session.durationMinutes} min)</span>
                                 <span className="mx-2">•</span>
                                 <span>{staffMember?.name || 'Unknown Staff'}</span>
                                 {session.status === SessionStatus.CANCELLED && <span className="ml-2 font-bold text-stone-500 uppercase text-xs">Cancelled ({session.cancellationReason || 'N/A'})</span>}
@@ -403,6 +427,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                     onEmptySlotClick={handleEmptySlotClick}
                     onCopy={handleCopySession}
                     clipboardSession={clipboard}
+                    timezone={displayTimezone} // New prop
                 />
             ) : (
                 <TeamDayView 
@@ -415,6 +440,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                     onDeleteUnavailability={handleDeleteUnavailability}
                     onCopy={handleCopySession}
                     clipboardSession={clipboard}
+                    timezone={displayTimezone} // New prop
                 />
             )}
         </div>
@@ -481,7 +507,8 @@ const Schedule: React.FC<ScheduleProps> = ({
         authorizations={authorizations}
         initialData={sessionToEdit}
         prefillData={prefillData}
-        programs={programs} // Pass programs
+        programs={programs}
+        offices={offices} 
       />
 
       <AvailabilityModal 

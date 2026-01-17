@@ -178,28 +178,50 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
   };
 
   const handleBulkSubmit = () => {
-      if (confirm(`Submit ${selectedIds.size} claims to clearinghouse?`)) {
-          setClaims(prev => prev.map(c => selectedIds.has(c.id) ? { ...c, status: ClaimStatus.SUBMITTED, submissionDate: new Date().toISOString() } : c));
+      const claimsToSubmit = claims.filter(c => selectedIds.has(c.id));
+      if (claimsToSubmit.length === 0) return;
+
+      if (confirm(`Submit ${claimsToSubmit.length} claims to clearinghouse?`)) {
+          setClaims(prev => prev.map(c => {
+              if (selectedIds.has(c.id)) {
+                  // Ensure we don't overwrite if already paid/closed, though unlikely in this view
+                  if (c.status === ClaimStatus.PAID) return c;
+                  return { 
+                      ...c, 
+                      status: ClaimStatus.SUBMITTED, 
+                      submissionDate: new Date().toISOString() 
+                  };
+              }
+              return c;
+          }));
           setSelectedIds(new Set());
       }
   };
 
   const handleBulkPaid = () => {
-      if (confirm(`Mark ${selectedIds.size} claims as fully PAID? This will record a full payment for the outstanding balance.`)) {
+      const claimsToPay = claims.filter(c => selectedIds.has(c.id));
+      if (claimsToPay.length === 0) return;
+
+      if (confirm(`Mark ${claimsToPay.length} claims as fully PAID? This will record a full payment for the outstanding balance.`)) {
           setClaims(prev => prev.map(c => {
               if (selectedIds.has(c.id)) {
+                  const outstanding = c.amount - (c.paidAmount || 0);
+                  if (outstanding <= 0 && c.status === ClaimStatus.PAID) return c; // Already paid
+
+                  const newPayment: Payment = {
+                      id: Math.random().toString(36).substr(2, 9),
+                      claimId: c.id,
+                      amount: outstanding,
+                      date: new Date().toISOString().split('T')[0],
+                      referenceNumber: 'BULK-PAY',
+                      type: 'CHECK'
+                  };
+
                   return { 
                       ...c, 
                       status: ClaimStatus.PAID, 
                       paidAmount: c.amount,
-                      payments: [...(c.payments || []), {
-                          id: Math.random().toString(),
-                          claimId: c.id,
-                          amount: c.amount - (c.paidAmount || 0),
-                          date: new Date().toISOString().split('T')[0],
-                          referenceNumber: 'BULK-PAY',
-                          type: 'CHECK'
-                      }]
+                      payments: [...(c.payments || []), newPayment]
                   };
               }
               return c;
@@ -275,14 +297,6 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
       setSelectedIds(newSet);
   };
 
-  const toggleSelectAll = (filteredItems: Claim[]) => {
-      if (selectedIds.size === filteredItems.length && filteredItems.length > 0) {
-          setSelectedIds(new Set());
-      } else {
-          setSelectedIds(new Set(filteredItems.map(c => c.id)));
-      }
-  };
-
   const stats = {
     cleanRate: Math.round((claims.filter(c => c.status === ClaimStatus.PAID || c.status === ClaimStatus.SCRUBBED).length / claims.length) * 100) || 0,
     totalDrafts: claims.filter(c => c.status === ClaimStatus.DRAFT).length,
@@ -337,6 +351,21 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
 
       return list;
   }, [claims, agingFilter, queueTab, payerFilter, searchTerm]);
+
+  // Robust Selection Logic
+  const areAllVisibleSelected = filteredClaims.length > 0 && filteredClaims.every(c => selectedIds.has(c.id));
+
+  const toggleSelectAll = () => {
+      const newSet = new Set(selectedIds);
+      if (areAllVisibleSelected) {
+          // Deselect only visible
+          filteredClaims.forEach(c => newSet.delete(c.id));
+      } else {
+          // Select only visible
+          filteredClaims.forEach(c => newSet.add(c.id));
+      }
+      setSelectedIds(newSet);
+  };
 
   return (
     <div className="p-6 w-full max-w-full h-full flex flex-col bg-warm-gray-10 animate-in fade-in duration-500">
@@ -499,8 +528,8 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
                 <thead>
                 <tr className="text-stone-500 text-xs border-b border-stone-100 bg-stone-50/50 sticky top-0 z-10">
                     <th className="p-4 w-10">
-                        <button onClick={() => toggleSelectAll(filteredClaims)} className="text-stone-400 hover:text-stone-600">
-                            {selectedIds.size > 0 && selectedIds.size === filteredClaims.length ? <CheckSquare size={18} className="text-indigo-600" /> : <Square size={18} />}
+                        <button onClick={toggleSelectAll} className="text-stone-400 hover:text-stone-600">
+                            {areAllVisibleSelected ? <CheckSquare size={18} className="text-indigo-600" /> : <Square size={18} />}
                         </button>
                     </th>
                     <th className="p-4 font-medium">Claim ID</th>

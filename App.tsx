@@ -13,12 +13,20 @@ import Clients from './pages/Clients';
 import ClientProfile from './pages/ClientProfile';
 import ProgramBuilder from './pages/ProgramBuilder';
 import StaffPage from './pages/Staff';
+import StaffProfile from './pages/StaffProfile';
+import Payroll from './pages/Payroll';
 import Supervision from './pages/Supervision'; 
 import Settings from './pages/Settings'; 
-import Payers from './pages/Payers'; // New Page
+import Payers from './pages/Payers';
+import Offices from './pages/Offices'; // New Page
+import FeeSchedule from './pages/FeeSchedule'; // New Page
 import NoteReviewModal from './components/NoteReviewModal';
 import AddSessionModal from './components/AddSessionModal';
 import NewClientWizard from './components/NewClientWizard';
+import { calculateSessionRevenue } from './services/billingService'; 
+import { initSessionMonitor, CURRENT_USER } from './services/securityService'; 
+import { Lock } from 'lucide-react';
+import { getServiceDate, SYSTEM_TIMEZONE } from './services/dateUtils'; // Updated import
 
 import { 
   MOCK_NOTIFICATIONS, 
@@ -32,18 +40,23 @@ import {
   MOCK_BEHAVIOR_LOGS,
   MOCK_UNAVAILABILITY,
   MOCK_WAITLIST,
-  MOCK_PAYERS, // New Mock
+  MOCK_PAYERS,
+  MOCK_OFFICES, 
   generateHistoricalSessions 
 } from './mockData';
-import { Session, Claim, Authorization, EVVLog, SessionStatus, ClaimStatus, Client, Program, Task, Staff, BehaviorLog, SystemSettings, Unavailability, WaitlistRequest, Notification, Payer } from './types';
+import { Session, Claim, Authorization, EVVLog, SessionStatus, ClaimStatus, Client, Program, Task, Staff, BehaviorLog, SystemSettings, Unavailability, WaitlistRequest, Notification, Payer, Office } from './types';
 
 const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState('dashboard');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null); 
   
   // Navigation State
   const [viewMode, setViewMode] = useState<'LIST' | 'PROFILE' | 'PROGRAM'>('LIST');
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
+
+  // Security State
+  const [isLocked, setIsLocked] = useState(false);
 
   const [isNotificationPanelOpen, setIsNotificationPanelOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -97,11 +110,21 @@ const App: React.FC = () => {
       const saved = localStorage.getItem('payers');
       return saved ? JSON.parse(saved) : MOCK_PAYERS;
   });
+  const [offices, setOffices] = useState<Office[]>(() => {
+      const saved = localStorage.getItem('offices');
+      return saved ? JSON.parse(saved) : MOCK_OFFICES;
+  });
   const [settings, setSettings] = useState<SystemSettings>(() => {
       const saved = localStorage.getItem('settings');
       return saved ? JSON.parse(saved) : {
-          rate97153: 80,
-          rate97155: 120,
+          rate97151: 100, // Assessment
+          rate97152: 70,  // Supporting Assessment
+          rate97153: 80,  // Adaptive Behavior
+          rate97154: 40,  // Group
+          rate97155: 120, // Protocol Mod
+          rate97156: 110, // Family Guidance
+          rate97157: 50,  // Multi-Family
+          rate97158: 60,  // Group Protocol Mod
           otThreshold: 40,
           cancellationWindow: 24,
           clinicName: 'Bright Future ABA'
@@ -131,7 +154,16 @@ const App: React.FC = () => {
   useEffect(() => localStorage.setItem('unavailability', JSON.stringify(unavailability)), [unavailability]);
   useEffect(() => localStorage.setItem('waitlist', JSON.stringify(waitlist)), [waitlist]);
   useEffect(() => localStorage.setItem('payers', JSON.stringify(payers)), [payers]);
+  useEffect(() => localStorage.setItem('offices', JSON.stringify(offices)), [offices]);
   useEffect(() => localStorage.setItem('settings', JSON.stringify(settings)), [settings]);
+
+  // Init Security Monitor
+  useEffect(() => {
+      const cleanup = initSessionMonitor(() => {
+          setIsLocked(true);
+      });
+      return cleanup;
+  }, []);
 
   // Dynamic Task Generation
   const generateTasks = (): Task[] => {
@@ -196,7 +228,7 @@ const App: React.FC = () => {
             }
             break;
         case 'STAFF':
-            setCurrentTab('team');
+            setCurrentTab('staff');
             break;
         case 'SCHEDULING':
             setCurrentTab('schedule');
@@ -212,6 +244,7 @@ const App: React.FC = () => {
   };
 
   const handleSessionComplete = (session: Session) => {
+    // 1. Update Session Status & Logs
     const updatedSessions = sessions.map(s => 
       s.id === session.id ? { 
         ...s, 
@@ -226,40 +259,59 @@ const App: React.FC = () => {
     setSessions(updatedSessions);
     setBehaviorLogs(prev => [...prev, ...session.behaviorLogs]);
 
-    // Simple Logic to find rate from settings or payer - robust logic in Billing component
-    const rate = session.serviceCode === '97155' ? settings.rate97155 : settings.rate97153;
+    // 2. Determine Revenue using new Hierarchical Engine
+    const client = clients.find(c => c.id === session.clientId);
+    const payer = payers.find(p => p.name === client?.payerName);
+    
+    // Calculate using dedicated service
+    const revenueCalc = calculateSessionRevenue(session, client, payer, offices);
 
+    // 3. Determine Correct "Date of Service" based on Location Timezone
+    let serviceDate = new Date(session.startTime).toISOString().split('T')[0]; // Default Fallback
+    
+    if (client && client.officeIds && client.officeIds.length > 0) {
+        const clientOffice = offices.find(o => o.id === client.officeIds[0]);
+        if (clientOffice) {
+            // Use the utility to get the correct YYYY-MM-DD in the clinic's timezone
+            serviceDate = getServiceDate(session.startTime, clientOffice.timezone);
+        }
+    }
+
+    // 4. Create Claim
     const newClaim: Claim = {
       id: `c_${Math.random().toString(36).substr(2, 6)}`,
       sessionId: session.id,
       clientName: session.clientName,
-      dateOfService: session.startTime,
-      amount: (session.durationMinutes / 60) * rate, 
+      dateOfService: serviceDate, // Updated to be timezone-aware
+      amount: revenueCalc.amount, 
       paidAmount: 0,
       status: ClaimStatus.DRAFT,
       scrubFailures: [],
-      payer: 'BlueCross', // Default fallback
+      payer: payer?.name || 'Private Pay', 
       cptCode: session.serviceCode || '97153',
       denialPrediction: undefined
     };
     setClaims(prev => [newClaim, ...prev]);
 
+    // 5. Create EVV Log
     const newEVV: EVVLog = {
       id: `e_${Math.random().toString(36).substr(2, 6)}`,
       sessionId: session.id,
-      staffName: 'Dr. Smith', 
+      staffName: staff.find(s => s.id === session.staffId)?.name || 'Unknown Provider', 
       clientName: session.clientName,
       checkInTime: session.startTime,
       checkOutTime: new Date().toISOString(),
       gpsMatch: true,
       signatureCaptured: true,
       status: 'COMPLIANT',
-      locationName: 'Home'
+      locationName: 'Home' // Should theoretically match Client Address or Office
     };
     setEvvLogs(prev => [newEVV, ...prev]);
 
+    // 6. Deduct Authorization
     const updatedAuths = authorizations.map(auth => {
-      if (auth.clientName === session.clientName) { 
+      // Find auth matching client and service code
+      if (auth.clientId === session.clientId && auth.serviceCode === (session.serviceCode || '97153')) { 
         return { ...auth, usedHours: auth.usedHours + (session.durationMinutes / 60) };
       }
       return auth;
@@ -390,7 +442,7 @@ const App: React.FC = () => {
                 sessions={sessions}
                 programs={programs}
                 behaviorLogs={behaviorLogs}
-                payers={payers} // Pass Payers
+                payers={payers}
                 onBack={() => { setSelectedClientId(null); setViewMode('LIST'); }} 
                 onEditProgram={() => setViewMode('PROGRAM')}
                 onScheduleSession={() => { setAddSessionPrefill({clientId: client.id}); setIsAddSessionOpen(true); }}
@@ -398,6 +450,49 @@ const App: React.FC = () => {
              />;
           }
        }
+    }
+
+    // Staff Module Routing
+    if (currentTab === 'staff') {
+        if (selectedStaffId) {
+            const selectedStaff = staff.find(s => s.id === selectedStaffId);
+            if (selectedStaff) {
+                return <StaffProfile 
+                    staff={selectedStaff}
+                    onBack={() => setSelectedStaffId(null)}
+                    onUpdateStaff={handleUpdateStaff}
+                    clients={clients}
+                    offices={offices} // Pass Offices
+                    sessions={sessions}
+                />;
+            }
+        }
+        return <StaffPage 
+            staffList={staff} 
+            onUpdateStaff={handleUpdateStaff} 
+            onAddStaff={handleAddStaff}
+            sessions={sessions}
+            unavailability={unavailability}
+            settings={settings}
+            onSelectStaff={(id) => setSelectedStaffId(id)}
+        />;
+    }
+
+    if (currentTab === 'payroll') {
+        return <Payroll 
+            staffList={staff} 
+            sessions={sessions}
+            unavailability={unavailability}
+            settings={settings}
+        />;
+    }
+
+    if (currentTab === 'offices') {
+        return <Offices offices={offices} setOffices={setOffices} />;
+    }
+
+    if (currentTab === 'rates') {
+        return <FeeSchedule settings={settings} setSettings={setSettings} />;
     }
 
     switch (currentTab) {
@@ -414,15 +509,6 @@ const App: React.FC = () => {
             onSelectClient={(id) => { setSelectedClientId(id); setViewMode('PROFILE'); }} 
             clients={clients}
             setClients={setClients}
-        />;
-      case 'team':
-        return <StaffPage 
-            staffList={staff} 
-            onUpdateStaff={handleUpdateStaff} 
-            onAddStaff={handleAddStaff}
-            sessions={sessions}
-            unavailability={unavailability}
-            settings={settings}
         />;
       case 'schedule':
         return <Schedule 
@@ -466,11 +552,42 @@ const App: React.FC = () => {
     }
   };
 
+  // Lock Screen Overlay
+  if (isLocked) {
+      return (
+          <div className="flex h-screen items-center justify-center bg-stone-900 text-white animate-in fade-in duration-500">
+              <div className="text-center space-y-6 max-w-sm">
+                  <div className="w-20 h-20 bg-stone-800 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-stone-700">
+                      <Lock size={32} className="text-stone-400" />
+                  </div>
+                  <h2 className="text-2xl font-bold">Session Locked</h2>
+                  <p className="text-stone-400 text-sm">Your session timed out due to inactivity to protect PHI.</p>
+                  
+                  <div className="bg-stone-800 p-4 rounded-xl border border-stone-700">
+                      <div className="flex items-center space-x-3 mb-4">
+                          <div className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center text-sm font-bold">DK</div>
+                          <div className="text-left">
+                              <p className="font-bold text-sm">{CURRENT_USER.name}</p>
+                              <p className="text-xs text-stone-400">{CURRENT_USER.role}</p>
+                          </div>
+                      </div>
+                      <button 
+                          onClick={() => setIsLocked(false)}
+                          className="w-full bg-white text-stone-900 font-bold py-3 rounded-lg hover:bg-stone-200 transition-colors"
+                      >
+                          Resume Session
+                      </button>
+                  </div>
+              </div>
+          </div>
+      );
+  }
+
   return (
     <div className="flex h-screen bg-warm-gray-10 font-sans text-stone-900">
       <Navigation 
         currentTab={currentTab} 
-        onTabChange={(tab) => { setCurrentTab(tab); setSelectedClientId(null); setViewMode('LIST'); }} 
+        onTabChange={(tab) => { setCurrentTab(tab); setSelectedClientId(null); setSelectedStaffId(null); setViewMode('LIST'); }} 
         onOpenNotifications={() => setIsNotificationPanelOpen(true)}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         unreadCount={unreadCount}
@@ -489,7 +606,13 @@ const App: React.FC = () => {
          onClose={() => setIsCommandPaletteOpen(false)}
          clients={clients}
          staff={staff}
-         onNavigate={(tab, id) => { setCurrentTab(tab); if (id && tab === 'clients') { setSelectedClientId(id); setViewMode('PROFILE'); } }}
+         onNavigate={(tab, id) => { 
+             setCurrentTab(tab); 
+             if (id) {
+                 if (tab === 'clients') { setSelectedClientId(id); setViewMode('PROFILE'); }
+                 if (tab === 'staff') { setSelectedStaffId(id); }
+             }
+         }}
          onAction={(action) => { if (action === 'add_session') setIsAddSessionOpen(true); if (action === 'new_client') setIsNewClientOpen(true); }}
       />
 
@@ -513,11 +636,17 @@ const App: React.FC = () => {
         existingUnavailability={unavailability}
         authorizations={authorizations}
         prefillData={addSessionPrefill}
-        payers={payers} // Pass payers for deeper validation
-        programs={programs} // Pass programs to auto-fill targets
+        payers={payers}
+        programs={programs}
+        offices={offices} 
       />
 
-      <NewClientWizard isOpen={isNewClientOpen} onClose={() => setIsNewClientOpen(false)} onSave={handleNewClientSave} />
+      <NewClientWizard 
+        isOpen={isNewClientOpen} 
+        onClose={() => setIsNewClientOpen(false)} 
+        onSave={handleNewClientSave} 
+        offices={offices} 
+      />
     </div>
   );
 };

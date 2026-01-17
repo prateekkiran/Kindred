@@ -1,11 +1,11 @@
 
 import React, { useState } from 'react';
-import { Save, RefreshCw, Trash2, Database, DollarSign, ShieldAlert, Clock, Lock, EyeOff, FileText } from 'lucide-react';
+import { Save, RefreshCw, Trash2, Database, ShieldAlert, Clock, Lock, EyeOff, FileText, Activity } from 'lucide-react';
+import { getAuditLogs, CURRENT_USER } from '../services/securityService';
 
 const Settings: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'GENERAL' | 'AUDIT'>('GENERAL');
   const [clinicName, setClinicName] = useState('Bright Future ABA');
-  const [rate97153, setRate97153] = useState(80);
-  const [rate97155, setRate97155] = useState(120);
   const [otThreshold, setOtThreshold] = useState(40);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -13,6 +13,8 @@ const Settings: React.FC = () => {
   const [maskPHIByDefault, setMaskPHIByDefault] = useState(false);
   const [autoLockTimeout, setAutoLockTimeout] = useState(15);
   const [auditLogRetention, setAuditLogRetention] = useState('7_YEARS');
+
+  const auditLogs = getAuditLogs();
 
   const handleSave = () => {
     setIsSaving(true);
@@ -30,22 +32,41 @@ const Settings: React.FC = () => {
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-8">
+    <div className="p-8 max-w-5xl mx-auto space-y-8">
       <header className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-stone-900">System Settings</h1>
-          <p className="text-stone-500 mt-2">Configure practice rules, billing rates, and data management.</p>
+          <p className="text-stone-500 mt-2">Configure practice rules, compliance, and data management.</p>
         </div>
-        <button 
-            onClick={handleSave}
-            className="bg-stone-900 text-white px-6 py-2.5 rounded-xl font-bold hover:bg-stone-800 transition-colors shadow-lg flex items-center"
-        >
-            {isSaving ? <RefreshCw size={18} className="animate-spin mr-2" /> : <Save size={18} className="mr-2" />}
-            Save Changes
-        </button>
+        <div className="flex items-center space-x-3">
+            <div className="bg-stone-100 p-1 rounded-xl flex">
+                <button 
+                    onClick={() => setActiveTab('GENERAL')}
+                    className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'GENERAL' ? 'bg-white shadow text-stone-800' : 'text-stone-500'}`}
+                >
+                    General
+                </button>
+                <button 
+                    onClick={() => setActiveTab('AUDIT')}
+                    className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'AUDIT' ? 'bg-white shadow text-indigo-600' : 'text-stone-500'}`}
+                >
+                    Security & Audits
+                </button>
+            </div>
+            {activeTab === 'GENERAL' && (
+                <button 
+                    onClick={handleSave}
+                    className="bg-stone-900 text-white px-6 py-2.5 rounded-xl font-bold hover:bg-stone-800 transition-colors shadow-lg flex items-center ml-4"
+                >
+                    {isSaving ? <RefreshCw size={18} className="animate-spin mr-2" /> : <Save size={18} className="mr-2" />}
+                    Save Changes
+                </button>
+            )}
+        </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-8">
+      {activeTab === 'GENERAL' ? (
+      <div className="grid grid-cols-1 gap-8 animate-in fade-in slide-in-from-left-4">
           
           {/* General Settings */}
           <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
@@ -69,39 +90,6 @@ const Settings: React.FC = () => {
                           <option>Central Time (CT)</option>
                           <option>Pacific Time (PT)</option>
                       </select>
-                  </div>
-              </div>
-          </div>
-
-          {/* Billing Configuration */}
-          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
-              <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
-                  <DollarSign size={20} className="mr-2 text-emerald-500" /> Billing Rates
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div>
-                      <label className="block text-xs font-bold text-stone-500 uppercase mb-2">97153 (RBT) Rate/Hr</label>
-                      <div className="relative">
-                          <span className="absolute left-3 top-3 text-stone-400">$</span>
-                          <input 
-                            type="number" 
-                            value={rate97153}
-                            onChange={e => setRate97153(Number(e.target.value))}
-                            className="w-full pl-7 p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                          />
-                      </div>
-                  </div>
-                  <div>
-                      <label className="block text-xs font-bold text-stone-500 uppercase mb-2">97155 (BCBA) Rate/Hr</label>
-                      <div className="relative">
-                          <span className="absolute left-3 top-3 text-stone-400">$</span>
-                          <input 
-                            type="number" 
-                            value={rate97155}
-                            onChange={e => setRate97155(Number(e.target.value))}
-                            className="w-full pl-7 p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                          />
-                      </div>
                   </div>
               </div>
           </div>
@@ -212,6 +200,72 @@ const Settings: React.FC = () => {
           </div>
 
       </div>
+      ) : (
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-[600px] animate-in fade-in slide-in-from-right-4">
+              <div className="p-4 border-b border-stone-100 bg-stone-50 flex justify-between items-center">
+                  <h3 className="font-bold text-stone-800 flex items-center">
+                      <Activity size={18} className="mr-2 text-indigo-600" />
+                      WORM Compliance Log
+                  </h3>
+                  <div className="text-xs text-stone-500">
+                      Logged As: <span className="font-bold">{CURRENT_USER.name}</span> ({CURRENT_USER.role})
+                  </div>
+              </div>
+              <div className="flex-1 overflow-y-auto p-0">
+                  <table className="w-full text-left">
+                      <thead className="bg-stone-50 text-xs text-stone-500 uppercase font-bold sticky top-0 border-b border-stone-200">
+                          <tr>
+                              <th className="p-4 w-32">Timestamp</th>
+                              <th className="p-4 w-32">Actor</th>
+                              <th className="p-4 w-24">Action</th>
+                              <th className="p-4">Details</th>
+                              <th className="p-4">Resource</th>
+                          </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100 text-sm">
+                          {auditLogs.map(log => (
+                              <tr key={log.id} className="hover:bg-stone-50/50">
+                                  <td className="p-4 font-mono text-stone-500 text-xs">
+                                      {new Date(log.timestamp).toLocaleString()}
+                                  </td>
+                                  <td className="p-4 font-bold text-stone-700">
+                                      {log.userName}
+                                  </td>
+                                  <td className="p-4">
+                                      <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase
+                                          ${log.action === 'CREATE' ? 'bg-emerald-100 text-emerald-700' :
+                                            log.action === 'UPDATE' ? 'bg-amber-100 text-amber-700' :
+                                            log.action === 'DELETE' ? 'bg-red-100 text-red-700' :
+                                            'bg-stone-100 text-stone-600'}
+                                      `}>
+                                          {log.action}
+                                      </span>
+                                  </td>
+                                  <td className="p-4">
+                                      <p className="text-stone-800 mb-1">{log.details}</p>
+                                      {log.changes && (
+                                          <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs font-mono text-amber-800">
+                                              {log.changes.map((change, idx) => (
+                                                  <div key={idx} className="flex space-x-2">
+                                                      <span className="font-bold">{change.field}:</span>
+                                                      <span className="line-through text-red-400 opacity-70">"{change.oldValue}"</span>
+                                                      <span>→</span>
+                                                      <span className="text-emerald-600">"{change.newValue}"</span>
+                                                  </div>
+                                              ))}
+                                          </div>
+                                      )}
+                                  </td>
+                                  <td className="p-4 text-xs text-stone-500">
+                                      {log.resourceType} <span className="font-mono">#{log.resourceId}</span>
+                                  </td>
+                              </tr>
+                          ))}
+                      </tbody>
+                  </table>
+              </div>
+          </div>
+      )}
     </div>
   );
 };

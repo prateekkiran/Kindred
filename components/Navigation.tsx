@@ -1,6 +1,6 @@
 
-import React from 'react';
-import { LayoutDashboard, Calendar, FileText, Activity, ShieldCheck, Users, Briefcase, Bell, Search, UserCheck, Settings, Lightbulb, Hexagon, CreditCard } from 'lucide-react';
+import React, { useState } from 'react';
+import { LayoutDashboard, Calendar, FileText, Activity, ShieldCheck, Users, Briefcase, Bell, Search, UserCheck, Settings, Lightbulb, Hexagon, CreditCard, DollarSign, Building2, ChevronDown, ChevronRight, Hash } from 'lucide-react';
 
 interface NavigationProps {
   currentTab: string;
@@ -12,19 +12,49 @@ interface NavigationProps {
   onTogglePrivacy: () => void;
 }
 
+type NavItemType = {
+    id: string;
+    label: string;
+    icon: any;
+    children?: { id: string; label: string; icon?: any }[];
+};
+
 const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange, onOpenNotifications, onOpenCommandPalette, unreadCount }) => {
-  const navItems = [
+  const [expandedGroups, setExpandedGroups] = useState<string[]>(['admin']);
+
+  const navItems: NavItemType[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'clients', label: 'Clients', icon: Users },
     { id: 'schedule', label: 'Schedule', icon: Calendar },
     { id: 'clinical', label: 'Clinical Flow', icon: Activity },
-    { id: 'insights', label: 'Insights & Analytics', icon: Lightbulb },
-    { id: 'supervision', label: 'Supervision', icon: UserCheck },
-    { id: 'team', label: 'Staff & Payroll', icon: Briefcase },
     { id: 'billing', label: 'Billing & AR', icon: FileText },
-    { id: 'payers', label: 'Payer Master', icon: CreditCard },
+    { id: 'payroll', label: 'Payroll Ops', icon: DollarSign }, 
+    { id: 'insights', label: 'Insights', icon: Lightbulb },
+    { id: 'supervision', label: 'Supervision', icon: UserCheck },
     { id: 'compliance', label: 'Compliance', icon: ShieldCheck },
+    { 
+        id: 'admin', 
+        label: 'Administration', 
+        icon: Briefcase,
+        children: [
+            { id: 'staff', label: 'Staff Roster', icon: Users },
+            { id: 'offices', label: 'Offices', icon: Building2 },
+            { id: 'payers', label: 'Payer Master', icon: CreditCard },
+            { id: 'rates', label: 'Fee Schedule', icon: Hash },
+            { id: 'settings', label: 'System Settings', icon: Settings }
+        ]
+    }
   ];
+
+  const toggleGroup = (groupId: string) => {
+      setExpandedGroups(prev => 
+          prev.includes(groupId) ? prev.filter(g => g !== groupId) : [...prev, groupId]
+      );
+  };
+
+  const isGroupActive = (item: NavItemType) => {
+      return item.children?.some(child => child.id === currentTab);
+  };
 
   return (
     <nav className="fixed left-0 top-0 h-screen bg-white border-r border-stone-200 z-50 flex flex-col transition-all duration-300 ease-in-out group w-20 hover:w-64 shadow-xl overflow-hidden">
@@ -63,8 +93,49 @@ const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange, onOpen
       </div>
 
       {/* Nav Items */}
-      <div className="flex-1 py-2 space-y-1 overflow-y-auto overflow-x-hidden px-3">
+      <div className="flex-1 py-2 space-y-1 overflow-y-auto overflow-x-hidden px-3 no-scrollbar">
         {navItems.map((item) => {
+          // Check if item is a group or leaf
+          if (item.children) {
+              const isExpanded = expandedGroups.includes(item.id);
+              const isActiveGroup = isGroupActive(item);
+              
+              return (
+                  <div key={item.id} className="mb-2">
+                      <button
+                          onClick={() => toggleGroup(item.id)}
+                          className={`w-full flex items-center px-2.5 py-3 rounded-xl transition-all duration-200 group/item relative overflow-hidden
+                              ${isActiveGroup ? 'text-indigo-800 bg-indigo-50/50' : 'text-stone-500 hover:text-stone-800 hover:bg-stone-50'}
+                          `}
+                      >
+                          <item.icon size={22} className={`flex-shrink-0 ${isActiveGroup ? 'text-indigo-600' : ''}`} />
+                          <div className="ml-3 flex-1 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-all duration-300 transform -translate-x-4 group-hover:translate-x-0">
+                              <span className="font-bold text-sm whitespace-nowrap">{item.label}</span>
+                              {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          </div>
+                      </button>
+                      
+                      {/* Children */}
+                      <div className={`overflow-hidden transition-all duration-300 ${isExpanded ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}>
+                          <div className="ml-4 pl-3 border-l-2 border-stone-100 space-y-1 mt-1 group-hover:block hidden">
+                              {item.children.map(child => (
+                                  <button
+                                      key={child.id}
+                                      onClick={() => onTabChange(child.id)}
+                                      className={`w-full flex items-center px-3 py-2 rounded-lg transition-all text-xs font-bold
+                                          ${currentTab === child.id ? 'text-indigo-600 bg-indigo-50' : 'text-stone-500 hover:text-stone-800 hover:bg-stone-50'}
+                                      `}
+                                  >
+                                      {child.icon && <child.icon size={14} className="mr-2 opacity-70" />}
+                                      <span>{child.label}</span>
+                                  </button>
+                              ))}
+                          </div>
+                      </div>
+                  </div>
+              );
+          }
+
           const isActive = currentTab === item.id;
           return (
             <button
@@ -87,21 +158,6 @@ const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange, onOpen
             </button>
           );
         })}
-      </div>
-
-      <div className="px-3 pb-2 flex-shrink-0">
-         <button
-            onClick={() => onTabChange('settings')}
-            className={`w-full flex items-center px-2.5 py-3 rounded-xl transition-all duration-200 relative overflow-hidden
-                ${currentTab === 'settings' ? 'text-indigo-600 bg-indigo-50' : 'text-stone-500 hover:text-stone-800 hover:bg-stone-50'}
-            `}
-            title="Settings"
-         >
-            <Settings size={22} className="flex-shrink-0" />
-            <span className="ml-3 font-medium text-sm whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-300 transform -translate-x-4 group-hover:translate-x-0">
-                Settings
-            </span>
-         </button>
       </div>
 
       {/* Footer Profile */}

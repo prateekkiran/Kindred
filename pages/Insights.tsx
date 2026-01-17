@@ -7,7 +7,7 @@ import {
   Session, Client, Staff, BehaviorLog, BehaviorType
 } from '../types';
 import { 
-  Filter, Calendar, Download, BrainCircuit, Activity, Clock, Zap, MapPin, Search, ChevronRight, LayoutGrid, FileText, Sparkles, Printer 
+  Filter, Calendar, Download, BrainCircuit, Activity, Clock, Zap, MapPin, Search, ChevronRight, LayoutGrid, FileText, Sparkles, Printer, User 
 } from 'lucide-react';
 import { generateLongitudinalReport } from '../services/geminiService';
 import RichTextEditor from '../components/RichTextEditor';
@@ -162,7 +162,6 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
 
   const handleGenerateLongReport = async () => {
       if (selectedClientId === 'ALL') {
-          alert("Please select a specific client to generate a report.");
           return;
       }
       const client = clients.find(c => c.id === selectedClientId);
@@ -554,15 +553,35 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
                               <div className="bg-indigo-50 px-3 py-1 rounded-lg text-indigo-800 text-xs font-bold font-mono border border-indigo-100">
                                   1M+ Tokens Context
                               </div>
+                              
+                              {/* In-Block Client Selection Upgrade */}
+                              {selectedClientId === 'ALL' && (
+                                <div className="flex items-center space-x-2 bg-amber-50 border border-amber-100 p-2 rounded-lg animate-in fade-in">
+                                    <User size={14} className="text-amber-600" />
+                                    <span className="text-xs font-bold text-amber-700">Select Client to Enable:</span>
+                                    <select 
+                                        className="bg-white border border-amber-200 text-amber-900 text-xs font-bold rounded px-2 py-1 outline-none"
+                                        onChange={(e) => setSelectedClientId(e.target.value)}
+                                        value=""
+                                    >
+                                        <option value="" disabled>-- Choose --</option>
+                                        {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                    </select>
+                                </div>
+                              )}
+
                               <div className="flex gap-3">
                                   <button 
                                     onClick={handleGenerateLongReport}
                                     disabled={isGeneratingReport || selectedClientId === 'ALL'}
-                                    className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center text-sm"
+                                    className={`px-5 py-2.5 rounded-xl font-bold transition-colors shadow-md flex items-center text-sm
+                                        ${selectedClientId === 'ALL' 
+                                            ? 'bg-stone-100 text-stone-400 cursor-not-allowed' 
+                                            : 'bg-indigo-600 text-white hover:bg-indigo-700'}
+                                    `}
                                   >
                                       {isGeneratingReport ? <><Activity size={16} className="animate-spin mr-2"/> Analyzing...</> : "Generate Report"}
                                   </button>
-                                  {selectedClientId === 'ALL' && <span className="text-red-500 text-xs font-bold self-center">Select Client</span>}
                               </div>
                           </div>
                       </div>

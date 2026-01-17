@@ -1,6 +1,5 @@
-
 import React, { useState, useEffect, useRef } from 'react';
-import { Session, TrialResponse, BehaviorLog, TargetType, SessionStatus } from '../types';
+import { Session, TrialResponse, BehaviorLog, TargetType, SessionStatus, AssentStatus } from '../types';
 import AdaptiveTextArea from '../components/AdaptiveTextArea';
 import BillingRail from '../components/BillingRail';
 import SyncIndicator from '../components/SyncIndicator';
@@ -9,9 +8,12 @@ import BehaviorTracker from '../components/BehaviorTracker';
 import ABCModal from '../components/ABCModal';
 import SessionCheckoutWizard from '../components/SessionCheckoutWizard';
 import LiveSessionAssistant from '../components/LiveSessionAssistant'; // Import
+import AssentTracker from '../components/AssentTracker'; // New Import
+import SessionNoteBuilder from '../components/SessionNoteBuilder'; // Import SessionNoteBuilder
 import { ThumbsUp, ThumbsDown, HelpCircle, ToggleRight, ToggleLeft, Activity, Zap, Scale, Users, RefreshCw, Trophy, Sparkles, MessageSquarePlus, History, Gauge, ChevronRight, Hand, Mic, Eye, X, List, Layout, FileText, ClipboardList, Clock, Play, Pause, RotateCcw, Timer, CheckCircle2, Calendar, BrainCircuit, ShieldCheck, Tag } from 'lucide-react';
 import { generateSessionNote } from '../services/geminiService';
-import { SoundService } from '../services/soundService'; // NEW Import
+import { SoundService } from '../services/soundService'; 
+import { logAuditAction } from '../services/securityService';
 
 interface ClinicalFlowProps {
   sessionData: Session | null;
@@ -141,7 +143,21 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
   const [isOffline, setIsOffline] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [showEndSessionModal, setShowEndSessionModal] = useState(false);
-  // const [isFinalizing, setIsFinalizing] = useState(false); // Removed, handled by wizard
+  
+  // Assent State
+  const [assentStatus, setAssentStatus] = useState<AssentStatus>(AssentStatus.UNKNOWN);
+
+  const handleAssentChange = (newStatus: AssentStatus) => {
+      setAssentStatus(newStatus);
+      if (session) {
+          setSession(prev => prev ? ({ 
+              ...prev, 
+              assentStatus: newStatus,
+              assentLogs: [...(prev.assentLogs || []), { id: Math.random().toString(), timestamp: new Date().toISOString(), status: newStatus }]
+          }) : null);
+          logAuditAction('UPDATE', 'SESSION', session.id, `Learner assent changed to ${newStatus}`);
+      }
+  };
 
   // --- RENDERING SESSION SELECTOR (DOCKET) ---
   if (!session) {
@@ -237,6 +253,7 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
   // --- ACTIVE SESSION WORKSPACE ---
 
   const activeTarget = session.targets.find(t => t.id === activeTargetId);
+  const isAssentWithdrawn = assentStatus === AssentStatus.WITHDRAWN;
 
   // Sync Logic Simulation
   const addToSyncQueue = () => {
@@ -270,6 +287,12 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
   };
 
   const handleTrial = (response: TrialResponse, observer: 'PRIMARY' | 'RELIABILITY' = 'PRIMARY', targetIdOverride?: string) => {
+    if (isAssentWithdrawn) {
+        SoundService.playError(); // Indicate blocked
+        alert("Assent Withdrawn: Please re-establish consent before logging data.");
+        return;
+    }
+
     const tId = targetIdOverride || activeTargetId;
     if (!tId || !session) return;
 
@@ -453,7 +476,7 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
                   </button>
                   <button 
                       onClick={() => { setFluencyCount(c => c + 1); SoundService.playClick(); }}
-                      disabled={!isFluencyRunning}
+                      disabled={!isFluencyRunning || isAssentWithdrawn}
                       className="flex-1 py-3 rounded-xl font-bold bg-indigo-600 text-white shadow-md hover:bg-indigo-700 active:scale-95 transition-all disabled:opacity-50 disabled:active:scale-100"
                   >
                       + Tap Count
@@ -492,14 +515,16 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
               <div className="grid grid-cols-2 gap-6 w-full max-w-md">
                   <button 
                       onClick={() => handleTrial(TrialResponse.OBSERVED)}
-                      className="py-6 rounded-2xl bg-emerald-50 border-2 border-emerald-100 text-emerald-700 font-bold text-lg hover:bg-emerald-100 hover:scale-[1.02] active:scale-95 transition-all flex flex-col items-center justify-center"
+                      disabled={isAssentWithdrawn}
+                      className="py-6 rounded-2xl bg-emerald-50 border-2 border-emerald-100 text-emerald-700 font-bold text-lg hover:bg-emerald-100 hover:scale-[1.02] active:scale-95 transition-all flex flex-col items-center justify-center disabled:opacity-50"
                   >
                       <CheckCircle2 size={32} className="mb-2" />
                       Observed (+)
                   </button>
                   <button 
                       onClick={() => handleTrial(TrialResponse.NOT_OBSERVED)}
-                      className="py-6 rounded-2xl bg-stone-50 border-2 border-stone-200 text-stone-600 font-bold text-lg hover:bg-stone-100 hover:scale-[1.02] active:scale-95 transition-all flex flex-col items-center justify-center"
+                      disabled={isAssentWithdrawn}
+                      className="py-6 rounded-2xl bg-stone-50 border-2 border-stone-200 text-stone-600 font-bold text-lg hover:bg-stone-100 hover:scale-[1.02] active:scale-95 transition-all flex flex-col items-center justify-center disabled:opacity-50"
                   >
                       <X size={32} className="mb-2" />
                       None (-)
@@ -692,6 +717,7 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
                     {activeTarget && targetViewMode === 'CARDS' && (
                     <div className={`bg-white rounded-2xl p-6 lg:p-8 border shadow-sm flex flex-col relative animate-in fade-in slide-in-from-left-2 duration-300 overflow-hidden
                         ${isIOAMode ? 'border-indigo-200 ring-4 ring-indigo-50' : 'border-stone-200'}
+                        ${isAssentWithdrawn ? 'opacity-50 pointer-events-none filter grayscale' : ''}
                     `}>
                         {/* Token Board / Reinforcement Tracker */}
                         {!isIOAMode && (
@@ -864,7 +890,7 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
                                 <h3 className="text-sm font-bold text-indigo-900">NET / Loose Training Mode</h3>
                                 <p className="text-xs text-indigo-700">Quick-fire data collection for multiple targets.</p>
                             </div>
-                            <div className="divide-y divide-stone-100 max-h-[500px] overflow-y-auto">
+                            <div className={`divide-y divide-stone-100 max-h-[500px] overflow-y-auto ${isAssentWithdrawn ? 'opacity-50 pointer-events-none filter grayscale' : ''}`}>
                                 {session.targets.map(target => {
                                     const correct = target.trials.filter(t => t.response === 'CORRECT').length;
                                     const total = target.trials.length;
@@ -904,18 +930,27 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
                 )}
                 
                 {/* Simplified Text Area for Raw Notes - Templates moved to Checkout */}
-                <AdaptiveTextArea
-                    value={session.notes}
-                    onChange={handleNoteChange}
-                    onGenerateAI={handleAIRequest}
-                    isGenerating={isGeneratingNote}
-                    label="Session Log & Raw Notes"
-                />
+                <div className="space-y-4">
+                    <SessionNoteBuilder 
+                        session={session}
+                        noteValue={session.notes}
+                        onChange={handleNoteChange}
+                        onGenerateAI={handleAIRequest}
+                        isGenerating={isGeneratingNote}
+                    />
+                </div>
               </div>
 
               {/* Right Column: Graphs & Stats */}
               <div className="space-y-6">
                 
+                {/* Assent Tracker Widget */}
+                <AssentTracker 
+                    status={assentStatus} 
+                    onChange={handleAssentChange} 
+                    logs={session.assentLogs}
+                />
+
                 {/* DRO Timer */}
                 <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
                     <div className="flex justify-between items-center mb-4">
