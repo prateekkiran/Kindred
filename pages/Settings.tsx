@@ -40,7 +40,7 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
     }, 1000);
   };
 
-  const handleThemeToggle = (mode: 'PLAYFUL' | 'CLINICAL') => {
+  const handleThemeToggle = (mode: 'PLAYFUL' | 'CLINICAL' | 'FLAT') => {
       setSettings(prev => ({ ...prev, theme: mode }));
   };
 
@@ -93,7 +93,7 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
                   <Palette size={20} className="mr-2 text-secondary" /> Theme & Appearance
               </h3>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-4">
                   <button 
                     onClick={() => handleThemeToggle('PLAYFUL')}
                     className={`p-4 rounded-xl border-2 text-left transition-all relative overflow-hidden group
@@ -131,6 +131,26 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                           <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 shadow-sm"></div>
                           <div className="w-8 h-8 rounded-lg bg-indigo-500 border border-indigo-600 shadow-sm"></div>
                           <div className="w-8 h-8 rounded-lg bg-stone-100 border border-stone-200 shadow-sm"></div>
+                      </div>
+                  </button>
+
+                  <button 
+                    onClick={() => handleThemeToggle('FLAT')}
+                    className={`p-4 rounded-xl border-2 text-left transition-all relative overflow-hidden group
+                        ${settings.theme === 'FLAT' ? 'border-blue-500 bg-blue-50' : 'border-stone-200 hover:border-stone-300'}
+                    `}
+                  >
+                      <div className="flex items-center mb-2">
+                          <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'FLAT' ? 'bg-blue-500 border-blue-500' : 'border-stone-300'}`}></span>
+                          <span className="font-bold text-stone-800">Modern Flat</span>
+                      </div>
+                      <p className="text-xs text-stone-500 mb-3">Bold colors, zero depth, and crisp typography. Optimized for clarity and speed.</p>
+                      
+                      {/* Mini Preview */}
+                      <div className="flex gap-2">
+                          <div className="w-8 h-8 rounded bg-blue-500"></div>
+                          <div className="w-8 h-8 rounded bg-emerald-500"></div>
+                          <div className="w-8 h-8 rounded bg-amber-500"></div>
                       </div>
                   </button>
               </div>

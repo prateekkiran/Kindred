@@ -128,7 +128,7 @@ const App: React.FC = () => {
           otThreshold: 40,
           cancellationWindow: 24,
           clinicName: 'Bright Future ABA',
-          theme: 'PLAYFUL' // Default Theme
+          theme: 'CLINICAL' // Default Theme Updated
       };
   });
   
@@ -160,7 +160,7 @@ const App: React.FC = () => {
 
   // THEME APPLICATION EFFECT
   useEffect(() => {
-      document.body.setAttribute('data-theme', settings.theme || 'PLAYFUL');
+      document.body.setAttribute('data-theme', settings.theme || 'CLINICAL');
   }, [settings.theme]);
 
   // Init Security Monitor

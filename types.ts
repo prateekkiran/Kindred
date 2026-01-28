@@ -177,6 +177,9 @@ export interface AssentLog {
 export interface Session {
   id: string;
   seriesId?: string; // For recurring sessions
+  groupId?: string; // New: Links multiple sessions together for Group Therapy (1:Many)
+  supervisionAnchorId?: string; // New: Links a supervision session to the session being supervised (Many:1)
+  
   clientId: string;
   clientName: string;
   staffId: string;
@@ -408,7 +411,7 @@ export interface SystemSettings {
   clinicName: string;
   
   // Theme
-  theme?: 'PLAYFUL' | 'CLINICAL';
+  theme?: 'PLAYFUL' | 'CLINICAL' | 'FLAT';
 }
 
 // AI Coverage Types

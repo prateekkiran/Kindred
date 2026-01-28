@@ -223,10 +223,6 @@ const Schedule: React.FC<ScheduleProps> = ({
   const handleEmptySlotClick = (date: Date, time: string, staffId: string) => {
       if (clipboard) {
           // Paste Mode
-          // Note: "time" passed here is already formatted for the display timezone
-          // Need to reconstruct full ISO string for the modal prefill which expects Wall Time strings
-          // The modal then handles the conversion back to UTC
-          
           setPrefillData({
               clientId: clipboard.clientId,
               startTime: `${date.toISOString().split('T')[0]}T${time}`, 
@@ -248,6 +244,14 @@ const Schedule: React.FC<ScheduleProps> = ({
       if (viewMode === 'TIMELINE') {
           setViewMode('TEAM_DAY');
       }
+  };
+
+  // SUPERVISION WORKFLOW TRIGGER
+  const handleSuperviseSession = (anchorSession: Session) => {
+      setPrefillData({
+          supervisionAnchorId: anchorSession.id
+      });
+      setIsAddModalOpen(true);
   };
 
   return (
@@ -356,17 +360,21 @@ const Schedule: React.FC<ScheduleProps> = ({
                     const cardStyle = session.status === SessionStatus.CANCELLED ? 'bg-stone-100 text-stone-400 border-stone-200 opacity-60' : getBurnoutColor(session.burnoutRiskScore);
                     const isCompleted = session.status === SessionStatus.COMPLETED;
                     const staffMember = staffList.find(s => s.id === session.staffId);
+                    const isGroup = !!session.groupId;
+                    const isSupervision = !!session.supervisionAnchorId || session.serviceCode === '97155';
 
                     return (
                         <div key={session.id} className="relative group">
                         <div className={`absolute -left-[41px] top-6 w-5 h-5 rounded-full border-4 z-10 transition-colors ${session.status === SessionStatus.CANCELLED ? 'bg-stone-200 border-stone-300' : isCompleted ? 'bg-emerald-500 border-emerald-200' : 'bg-white border-stone-300 group-hover:border-indigo-500'}`}></div>
                         
-                        <div className={`p-5 rounded-xl border-l-4 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md ${cardStyle}`}>
+                        <div className={`p-5 rounded-xl border-l-4 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md ${cardStyle} ${isGroup ? 'border-r-4 border-r-indigo-300' : ''} ${isSupervision ? 'border-2 border-amber-300 bg-amber-50' : ''}`}>
                             <div className="flex justify-between items-start">
                             <div>
                                 <h3 className={`font-bold text-lg ${session.status === SessionStatus.CANCELLED && 'line-through'} flex items-center`}>
                                     {getDisplayName(session.clientName)}
                                     {isPrivacyMode && <EyeOff size={14} className="ml-2 text-stone-400"/>}
+                                    {isGroup && <span className="ml-2 text-[10px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded uppercase font-bold flex items-center"><Users size={12} className="mr-1"/> Group</span>}
+                                    {isSupervision && <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded uppercase font-bold">Supervision</span>}
                                 </h3>
                                 <div className="flex items-center text-sm mt-1 opacity-80">
                                 <Clock size={14} className="mr-1" />
@@ -396,6 +404,11 @@ const Schedule: React.FC<ScheduleProps> = ({
                                         </button>
                                         {activeMenuId === session.id && (
                                             <div className="absolute right-0 top-full mt-1 bg-white border border-stone-200 shadow-xl rounded-xl w-40 z-20 py-1 overflow-hidden animate-in fade-in zoom-in-95">
+                                                {!isSupervision && !isGroup && (
+                                                    <button onClick={() => { setActiveMenuId(null); handleSuperviseSession(session); }} className="w-full text-left px-4 py-2 text-xs font-bold text-amber-700 hover:bg-amber-50 flex items-center">
+                                                        <Users size={12} className="mr-2"/> Add Supervision
+                                                    </button>
+                                                )}
                                                 <button onClick={() => quickStatusUpdate(session, CancellationReason.CLIENT_NO_SHOW)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50 flex items-center"><UserX size={12} className="mr-2 text-amber-500"/>Client No-Show</button>
                                                 <button onClick={() => quickStatusUpdate(session, CancellationReason.CLIENT_SICK)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50 flex items-center"><XCircle size={12} className="mr-2 text-red-500"/>Late Cancel</button>
                                                 <div className="h-px bg-stone-100 my-1"></div>
@@ -426,8 +439,9 @@ const Schedule: React.FC<ScheduleProps> = ({
                     onSessionClick={handleReschedule}
                     onEmptySlotClick={handleEmptySlotClick}
                     onCopy={handleCopySession}
+                    onSuperviseSession={handleSuperviseSession}
                     clipboardSession={clipboard}
-                    timezone={displayTimezone} // New prop
+                    timezone={displayTimezone}
                 />
             ) : (
                 <TeamDayView 
@@ -440,7 +454,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                     onDeleteUnavailability={handleDeleteUnavailability}
                     onCopy={handleCopySession}
                     clipboardSession={clipboard}
-                    timezone={displayTimezone} // New prop
+                    timezone={displayTimezone}
                 />
             )}
         </div>
@@ -448,6 +462,7 @@ const Schedule: React.FC<ScheduleProps> = ({
 
       {showWaitlist && (
           <div className={`w-80 bg-white border-l border-stone-200 flex flex-col animate-in slide-in-from-right duration-200 transition-opacity ${clipboard ? 'opacity-25 pointer-events-none' : ''}`}>
+              {/* Waitlist Content (Unchanged) */}
               <div className="p-4 border-b border-stone-100 bg-stone-50 flex justify-between items-center">
                   <h3 className="font-bold text-stone-800 flex items-center"><List size={18} className="mr-2 text-indigo-500" /> Waitlist</h3>
                   <span className="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-0.5 rounded-full">{waitlist.length}</span>
