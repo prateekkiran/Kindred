@@ -3,6 +3,7 @@
   "description": "An offline-first, burnout-aware ABA practice management system featuring clinical data collection, intelligent scheduling, and ambient billing integrity checks.",
   "requestFramePermissions": [
     "microphone",
-    "camera"
+    "camera",
+    "geolocation"
   ]
 }

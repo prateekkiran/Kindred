@@ -78,31 +78,52 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
   const captureSignature = (role: 'STAFF' | 'CAREGIVER') => {
       if (role === 'STAFF') setIsSigningStaff(true);
       
-      // Simulate geolocation capture and reverse lookup
-      setTimeout(() => {
-          const mockLat = 34.0522;
-          const mockLng = -118.2437;
-          
-          const sig: SignatureDetails = {
-              signedByName: role === 'STAFF' ? staffName : caregiverName,
-              signedAt: new Date().toISOString(),
-              relationship: role === 'CAREGIVER' ? caregiverRelation : 'Provider',
-              location: {
-                  latitude: mockLat,
-                  longitude: mockLng,
-                  accuracy: 12
-              },
-              generalArea: "Downtown Los Angeles, CA (90012)", // Mock Reverse Geocoding Result
-              deviceInfo: 'iPad Pro 12.9 (Mobile Safari)'
-          };
+      if (!('geolocation' in navigator)) {
+          alert("Geolocation is not supported by your browser. EVV requires location access.");
+          setIsSigningStaff(false);
+          return;
+      }
 
-          if (role === 'STAFF') {
-              setStaffSig(sig);
+      navigator.geolocation.getCurrentPosition(
+          (position) => {
+              const { latitude, longitude, accuracy } = position.coords;
+              
+              const sig: SignatureDetails = {
+                  signedByName: role === 'STAFF' ? staffName : caregiverName,
+                  signedAt: new Date().toISOString(),
+                  relationship: role === 'CAREGIVER' ? caregiverRelation : 'Provider',
+                  location: {
+                      latitude,
+                      longitude,
+                      accuracy
+                  },
+                  generalArea: `${latitude.toFixed(4)}, ${longitude.toFixed(4)} (±${Math.round(accuracy)}m)`,
+                  deviceInfo: navigator.userAgent
+              };
+
+              if (role === 'STAFF') {
+                  setStaffSig(sig);
+                  setIsSigningStaff(false);
+              } else {
+                  setCaregiverSig(sig);
+              }
+          },
+          (error) => {
+              console.error("Geolocation error:", error);
+              let msg = "Unable to retrieve location.";
+              if (error.code === error.PERMISSION_DENIED) msg = "Location access denied. Please enable permissions.";
+              else if (error.code === error.POSITION_UNAVAILABLE) msg = "Location unavailable.";
+              else if (error.code === error.TIMEOUT) msg = "Location request timed out.";
+              
+              alert(msg + " EVV compliance requires location tagging.");
               setIsSigningStaff(false);
-          } else {
-              setCaregiverSig(sig);
+          },
+          { 
+              enableHighAccuracy: true, 
+              timeout: 15000, 
+              maximumAge: 0 
           }
-      }, 1000);
+      );
   };
 
   const SignatureDataRow = ({ label, value, icon: Icon }: { label: string, value: string, icon?: any }) => (
