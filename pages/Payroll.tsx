@@ -94,7 +94,7 @@ const Payroll: React.FC<PayrollProps> = ({ staffList, sessions, unavailability, 
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto h-full flex flex-col">
+    <div className="p-8 w-full max-w-full h-full flex flex-col">
       <header className="mb-8 flex justify-between items-center">
         <div>
            <h1 className="text-3xl font-bold text-stone-900 flex items-center">
@@ -236,4 +236,3 @@ const Payroll: React.FC<PayrollProps> = ({ staffList, sessions, unavailability, 
 };
 
 export default Payroll;
-        

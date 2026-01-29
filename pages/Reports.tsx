@@ -19,7 +19,7 @@ const Reports: React.FC = () => {
   ];
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
+    <div className="p-8 w-full max-w-full space-y-8">
       <header className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-stone-900">Intelligence & Reports</h1>

@@ -52,7 +52,7 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-8 pb-20">
+    <div className="p-8 w-full max-w-full space-y-8 pb-20">
       <header className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-stone-900">System Settings</h1>

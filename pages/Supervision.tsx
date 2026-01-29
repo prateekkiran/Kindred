@@ -33,7 +33,7 @@ const Supervision: React.FC<SupervisionProps> = ({ sessions, staff, onReviewSess
   });
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
+    <div className="p-8 w-full max-w-full space-y-8">
       <header>
         <h1 className="text-3xl font-bold text-stone-900 flex items-center">
            <UserCheck className="mr-3 text-indigo-600" size={32} />

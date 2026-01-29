@@ -73,7 +73,7 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto h-full flex flex-col">
+    <div className="p-8 w-full max-w-full h-full flex flex-col">
       <header className="mb-8 flex justify-between items-center">
         <div>
            <h1 className="text-3xl font-bold text-stone-900">Client Directory</h1>

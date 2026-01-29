@@ -48,7 +48,6 @@ const Schedule: React.FC<ScheduleProps> = ({
     programs
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [displayTimezone, setDisplayTimezone] = useState<string>(SYSTEM_TIMEZONE);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [coverageModalOpen, setCoverageModalOpen] = useState(false);
   const [optimizerModalOpen, setOptimizerModalOpen] = useState(false);
@@ -90,13 +89,16 @@ const Schedule: React.FC<ScheduleProps> = ({
 
   // Filter sessions by Date AND Staff (For Timeline View)
   const filteredSessions = sessions.filter(s => {
-      // Use wall time conversion for accurate day filtering in the selected timezone
-      const wallTime = toWallTime(s.startTime, displayTimezone);
-      const sessionDate = new Date(wallTime.date); 
+      // Use wall time conversion for accurate day filtering in local/system timezone
+      const wallTime = toWallTime(s.startTime, SYSTEM_TIMEZONE);
       
-      const isSameDay = sessionDate.getDate() === currentDate.getDate() &&
-                        sessionDate.getMonth() === currentDate.getMonth() &&
-                        sessionDate.getFullYear() === currentDate.getFullYear();
+      // Convert currentDate state to comparable YYYY-MM-DD string in local time
+      const cYear = currentDate.getFullYear();
+      const cMonth = String(currentDate.getMonth() + 1).padStart(2, '0');
+      const cDay = String(currentDate.getDate()).padStart(2, '0');
+      const currentDateStr = `${cYear}-${cMonth}-${cDay}`;
+      
+      const isSameDay = wallTime.date === currentDateStr;
       
       const isStaffMatch = selectedStaffId === 'ALL' || s.staffId === selectedStaffId;
       const isRoleMatch = roleFilter === 'ALL' || staffList.find(staff => staff.id === s.staffId)?.role === roleFilter;
@@ -105,15 +107,6 @@ const Schedule: React.FC<ScheduleProps> = ({
   });
 
   const sortedSessions = [...filteredSessions].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
-
-  // Calculate Utilization Metrics for the visible view
-  const calculateUtilization = () => {
-      const totalHours = filteredSessions.reduce((acc, s) => acc + (s.durationMinutes / 60), 0);
-      const totalCapacity = filteredStaffList.reduce((acc, s) => acc + (s.weeklyHours / 5), 0); // Approx daily capacity
-      const percent = totalCapacity > 0 ? Math.round((totalHours / totalCapacity) * 100) : 0;
-      return { totalHours, percent };
-  };
-  const utilization = calculateUtilization();
 
   const getBurnoutColor = (score: number) => {
     if (score > 80) return 'bg-inverse-01 border-inverse-02 text-inverse-02';
@@ -280,32 +273,6 @@ const Schedule: React.FC<ScheduleProps> = ({
                         <button onClick={() => handleDateChange(1)} className="p-1 hover:bg-white hover:shadow-sm rounded transition-all" title="Next Day"><ChevronRight size={20} className="text-stone-500" /></button>
                     </div>
                     <button onClick={() => setCurrentDate(new Date())} className="text-xs font-bold text-indigo-600 hover:underline" title="Jump to Today">Today</button>
-                    
-                    {/* Timezone Selector */}
-                    <div className="flex items-center space-x-2 pl-4 border-l border-stone-200">
-                        <Globe size={16} className="text-stone-400" />
-                        <select 
-                            value={displayTimezone} 
-                            onChange={(e) => setDisplayTimezone(e.target.value)}
-                            className="text-xs font-bold text-stone-600 bg-transparent outline-none cursor-pointer hover:text-indigo-600"
-                        >
-                            <option value={SYSTEM_TIMEZONE}>My Local Time ({SYSTEM_TIMEZONE})</option>
-                            <option disabled>--- Offices ---</option>
-                            {offices.map(o => (
-                                <option key={o.id} value={o.timezone}>{o.name} ({o.timezone})</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* Utilization Widget */}
-                    <div className="flex items-center space-x-2 pl-4 border-l border-stone-200" title="Percentage of total staff capacity utilized for the current view">
-                        <PieChart size={16} className="text-stone-400" />
-                        <span className="text-xs font-bold text-stone-500">Utilization:</span>
-                        <div className="flex items-center bg-stone-100 px-2 py-1 rounded-lg">
-                            <div className={`w-2 h-2 rounded-full mr-2 ${utilization.percent > 90 ? 'bg-emerald-500' : utilization.percent < 50 ? 'bg-amber-500' : 'bg-indigo-500'}`}></div>
-                            <span className="text-xs font-bold text-stone-800">{utilization.percent}% ({utilization.totalHours.toFixed(1)} hrs)</span>
-                        </div>
-                    </div>
                 </div>
                 </div>
                 
@@ -355,79 +322,87 @@ const Schedule: React.FC<ScheduleProps> = ({
         <div className={`flex-1 relative transition-all duration-300 ${clipboard ? 'z-30 scale-[1.01]' : 'z-0'}`}>
             {viewMode === 'TIMELINE' ? (
                 <div className="space-y-6 relative pl-8 border-l-2 border-stone-200 min-h-[400px]">
-                    {sortedSessions.map((session: Session) => {
-                    const wallTime = toWallTime(session.startTime, displayTimezone);
-                    const cardStyle = session.status === SessionStatus.CANCELLED ? 'bg-stone-100 text-stone-400 border-stone-200 opacity-60' : getBurnoutColor(session.burnoutRiskScore);
-                    const isCompleted = session.status === SessionStatus.COMPLETED;
-                    const staffMember = staffList.find(s => s.id === session.staffId);
-                    const isGroup = !!session.groupId;
-                    const isSupervision = !!session.supervisionAnchorId || session.serviceCode === '97155';
+                    {sortedSessions.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-12 text-stone-400 border-2 border-dashed border-stone-200 rounded-xl bg-stone-50/50">
+                            <CalendarIcon size={32} className="mb-2 opacity-50" />
+                            <p className="font-bold text-sm">No sessions scheduled for this day.</p>
+                            <p className="text-xs mt-1">Try switching days or adding a session.</p>
+                        </div>
+                    ) : (
+                        sortedSessions.map((session: Session) => {
+                        const wallTime = toWallTime(session.startTime, SYSTEM_TIMEZONE);
+                        const cardStyle = session.status === SessionStatus.CANCELLED ? 'bg-stone-100 text-stone-400 border-stone-200 opacity-60' : getBurnoutColor(session.burnoutRiskScore);
+                        const isCompleted = session.status === SessionStatus.COMPLETED;
+                        const staffMember = staffList.find(s => s.id === session.staffId);
+                        const isGroup = !!session.groupId;
+                        const isSupervision = !!session.supervisionAnchorId || session.serviceCode === '97155';
 
-                    return (
-                        <div key={session.id} className="relative group">
-                        <div className={`absolute -left-[41px] top-6 w-5 h-5 rounded-full border-4 z-10 transition-colors ${session.status === SessionStatus.CANCELLED ? 'bg-stone-200 border-stone-300' : isCompleted ? 'bg-emerald-500 border-emerald-200' : 'bg-white border-stone-300 group-hover:border-indigo-500'}`}></div>
-                        
-                        <div className={`p-5 rounded-xl border-l-4 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md ${cardStyle} ${isGroup ? 'border-r-4 border-r-indigo-300' : ''} ${isSupervision ? 'border-2 border-amber-300 bg-amber-50' : ''}`}>
-                            <div className="flex justify-between items-start">
-                            <div>
-                                <h3 className={`font-bold text-lg ${session.status === SessionStatus.CANCELLED && 'line-through'} flex items-center`}>
-                                    {getDisplayName(session.clientName)}
-                                    {isPrivacyMode && <EyeOff size={14} className="ml-2 text-stone-400"/>}
-                                    {isGroup && <span className="ml-2 text-[10px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded uppercase font-bold flex items-center"><Users size={12} className="mr-1"/> Group</span>}
-                                    {isSupervision && <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded uppercase font-bold">Supervision</span>}
-                                </h3>
-                                <div className="flex items-center text-sm mt-1 opacity-80">
-                                <Clock size={14} className="mr-1" />
-                                <span>{wallTime.displayTime} ({session.durationMinutes} min)</span>
-                                <span className="mx-2">•</span>
-                                <span>{staffMember?.name || 'Unknown Staff'}</span>
-                                {session.status === SessionStatus.CANCELLED && <span className="ml-2 font-bold text-stone-500 uppercase text-xs">Cancelled ({session.cancellationReason || 'N/A'})</span>}
-                                {isCompleted && <span className="ml-2 font-bold text-emerald-600 uppercase text-xs">Completed</span>}
-                                {session.seriesId && <span className="ml-2 px-1.5 py-0.5 rounded bg-stone-200 text-stone-600 text-[10px] font-bold">RECURRING</span>}
-                                </div>
-                            </div>
+                        return (
+                            <div key={session.id} className="relative group">
+                            <div className={`absolute -left-[41px] top-6 w-5 h-5 rounded-full border-4 z-10 transition-colors ${session.status === SessionStatus.CANCELLED ? 'bg-stone-200 border-stone-300' : isCompleted ? 'bg-emerald-500 border-emerald-200' : 'bg-white border-stone-300 group-hover:border-indigo-500'}`}></div>
                             
-                            {session.status !== SessionStatus.CANCELLED && !isCompleted && (
-                                <div className="flex space-x-2 relative">
-                                    <button onClick={() => handleCopySession(session)} className="bg-white border border-stone-200 text-stone-500 p-2 rounded-lg hover:text-indigo-600 transition-colors shadow-sm" title="Copy to Clipboard"><Copy size={16} /></button>
-                                    <button onClick={() => handleReschedule(session)} className="bg-white border border-stone-200 text-stone-500 p-2 rounded-lg hover:text-indigo-600 transition-colors shadow-sm" title="Edit Session"><Edit2 size={16} /></button>
-                                    <button onClick={() => onStartSession(session.id)} className="bg-indigo-600 text-white p-2 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm" title="Launch Session"><Play size={16} fill="currentColor" /></button>
-                                    
-                                    {/* Quick Actions Menu */}
-                                    <div className="relative">
-                                        <button 
-                                            onClick={(e) => { e.stopPropagation(); setActiveMenuId(activeMenuId === session.id ? null : session.id); }}
-                                            className="text-stone-400 hover:text-stone-700 transition-colors p-2"
-                                            title="More Options"
-                                        >
-                                            <MoreHorizontal size={20} />
-                                        </button>
-                                        {activeMenuId === session.id && (
-                                            <div className="absolute right-0 top-full mt-1 bg-white border border-stone-200 shadow-xl rounded-xl w-40 z-20 py-1 overflow-hidden animate-in fade-in zoom-in-95">
-                                                {!isSupervision && !isGroup && (
-                                                    <button onClick={() => { setActiveMenuId(null); handleSuperviseSession(session); }} className="w-full text-left px-4 py-2 text-xs font-bold text-amber-700 hover:bg-amber-50 flex items-center">
-                                                        <Users size={12} className="mr-2"/> Add Supervision
-                                                    </button>
-                                                )}
-                                                <button onClick={() => quickStatusUpdate(session, CancellationReason.CLIENT_NO_SHOW)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50 flex items-center"><UserX size={12} className="mr-2 text-amber-500"/>Client No-Show</button>
-                                                <button onClick={() => quickStatusUpdate(session, CancellationReason.CLIENT_SICK)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50 flex items-center"><XCircle size={12} className="mr-2 text-red-500"/>Late Cancel</button>
-                                                <div className="h-px bg-stone-100 my-1"></div>
-                                                <button onClick={() => initCancelSession(session)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50">Full Options...</button>
-                                            </div>
-                                        )}
+                            <div className={`p-5 rounded-xl border-l-4 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md ${cardStyle} ${isGroup ? 'border-r-4 border-r-indigo-300' : ''} ${isSupervision ? 'border-2 border-amber-300 bg-amber-50' : ''}`}>
+                                <div className="flex justify-between items-start">
+                                <div>
+                                    <h3 className={`font-bold text-lg ${session.status === SessionStatus.CANCELLED && 'line-through'} flex items-center`}>
+                                        {getDisplayName(session.clientName)}
+                                        {isPrivacyMode && <EyeOff size={14} className="ml-2 text-stone-400"/>}
+                                        {isGroup && <span className="ml-2 text-[10px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded uppercase font-bold flex items-center"><Users size={12} className="mr-1"/> Group</span>}
+                                        {isSupervision && <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded uppercase font-bold">Supervision</span>}
+                                    </h3>
+                                    <div className="flex items-center text-sm mt-1 opacity-80">
+                                    <Clock size={14} className="mr-1" />
+                                    <span>{wallTime.displayTime} ({session.durationMinutes} min)</span>
+                                    <span className="mx-2">•</span>
+                                    <span>{staffMember?.name || 'Unknown Staff'}</span>
+                                    {session.status === SessionStatus.CANCELLED && <span className="ml-2 font-bold text-stone-500 uppercase text-xs">Cancelled ({session.cancellationReason || 'N/A'})</span>}
+                                    {isCompleted && <span className="ml-2 font-bold text-emerald-600 uppercase text-xs">Completed</span>}
+                                    {session.seriesId && <span className="ml-2 px-1.5 py-0.5 rounded bg-stone-200 text-stone-600 text-[10px] font-bold">RECURRING</span>}
                                     </div>
                                 </div>
-                            )}
-                            </div>
+                                
+                                {session.status !== SessionStatus.CANCELLED && !isCompleted && (
+                                    <div className="flex space-x-2 relative">
+                                        <button onClick={() => handleCopySession(session)} className="bg-white border border-stone-200 text-stone-500 p-2 rounded-lg hover:text-indigo-600 transition-colors shadow-sm" title="Copy to Clipboard"><Copy size={16} /></button>
+                                        <button onClick={() => handleReschedule(session)} className="bg-white border border-stone-200 text-stone-500 p-2 rounded-lg hover:text-indigo-600 transition-colors shadow-sm" title="Edit Session"><Edit2 size={16} /></button>
+                                        <button onClick={() => onStartSession(session.id)} className="bg-indigo-600 text-white p-2 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm" title="Launch Session"><Play size={16} fill="currentColor" /></button>
+                                        
+                                        {/* Quick Actions Menu */}
+                                        <div className="relative">
+                                            <button 
+                                                onClick={(e) => { e.stopPropagation(); setActiveMenuId(activeMenuId === session.id ? null : session.id); }}
+                                                className="text-stone-400 hover:text-stone-700 transition-colors p-2"
+                                                title="More Options"
+                                            >
+                                                <MoreHorizontal size={20} />
+                                            </button>
+                                            {activeMenuId === session.id && (
+                                                <div className="absolute right-0 top-full mt-1 bg-white border border-stone-200 shadow-xl rounded-xl w-40 z-20 py-1 overflow-hidden animate-in fade-in zoom-in-95">
+                                                    {!isSupervision && !isGroup && (
+                                                        <button onClick={() => { setActiveMenuId(null); handleSuperviseSession(session); }} className="w-full text-left px-4 py-2 text-xs font-bold text-amber-700 hover:bg-amber-50 flex items-center">
+                                                            <Users size={12} className="mr-2"/> Add Supervision
+                                                        </button>
+                                                    )}
+                                                    <button onClick={() => quickStatusUpdate(session, CancellationReason.CLIENT_NO_SHOW)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50 flex items-center"><UserX size={12} className="mr-2 text-amber-500"/>Client No-Show</button>
+                                                    <button onClick={() => quickStatusUpdate(session, CancellationReason.CLIENT_SICK)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50 flex items-center"><XCircle size={12} className="mr-2 text-red-500"/>Late Cancel</button>
+                                                    <div className="h-px bg-stone-100 my-1"></div>
+                                                    <button onClick={() => initCancelSession(session)} className="w-full text-left px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50">Full Options...</button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                                </div>
 
-                            <div className="mt-4 flex items-center space-x-6 text-sm opacity-90">
-                            <div className="flex items-center"><MapPin size={16} className="mr-2" /><span>Home Visit</span></div>
-                            <div className="flex items-center"><span className="font-semibold mr-1">Drive:</span><span>{session.travelMinutes} min</span></div>
+                                <div className="mt-4 flex items-center space-x-6 text-sm opacity-90">
+                                <div className="flex items-center"><MapPin size={16} className="mr-2" /><span>Home Visit</span></div>
+                                <div className="flex items-center"><span className="font-semibold mr-1">Drive:</span><span>{session.travelMinutes} min</span></div>
+                                </div>
                             </div>
-                        </div>
-                        </div>
-                    );
-                    })}
+                            </div>
+                        );
+                        })
+                    )}
                 </div>
             ) : viewMode === 'WEEK' ? (
                 <WeekView 
@@ -441,7 +416,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                     onCopy={handleCopySession}
                     onSuperviseSession={handleSuperviseSession}
                     clipboardSession={clipboard}
-                    timezone={displayTimezone}
+                    timezone={SYSTEM_TIMEZONE}
                 />
             ) : (
                 <TeamDayView 
@@ -454,7 +429,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                     onDeleteUnavailability={handleDeleteUnavailability}
                     onCopy={handleCopySession}
                     clipboardSession={clipboard}
-                    timezone={displayTimezone}
+                    timezone={SYSTEM_TIMEZONE}
                 />
             )}
         </div>
@@ -462,7 +437,6 @@ const Schedule: React.FC<ScheduleProps> = ({
 
       {showWaitlist && (
           <div className={`w-80 bg-white border-l border-stone-200 flex flex-col animate-in slide-in-from-right duration-200 transition-opacity ${clipboard ? 'opacity-25 pointer-events-none' : ''}`}>
-              {/* Waitlist Content (Unchanged) */}
               <div className="p-4 border-b border-stone-100 bg-stone-50 flex justify-between items-center">
                   <h3 className="font-bold text-stone-800 flex items-center"><List size={18} className="mr-2 text-indigo-500" /> Waitlist</h3>
                   <span className="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-0.5 rounded-full">{waitlist.length}</span>

@@ -177,9 +177,6 @@ export interface AssentLog {
 export interface Session {
   id: string;
   seriesId?: string; // For recurring sessions
-  groupId?: string; // New: Links multiple sessions together for Group Therapy (1:Many)
-  supervisionAnchorId?: string; // New: Links a supervision session to the session being supervised (Many:1)
-  
   clientId: string;
   clientName: string;
   staffId: string;
@@ -208,6 +205,13 @@ export interface Session {
   // Compliance
   assentStatus?: AssentStatus; // Current state
   assentLogs?: AssentLog[]; // History of assent
+  
+  // Group & Supervision specific IDs
+  groupId?: string; 
+  supervisionAnchorId?: string;
+
+  // New: Pause tracking
+  pauseDurationMinutes?: number;
 }
 
 export interface Unavailability {

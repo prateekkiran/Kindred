@@ -114,20 +114,34 @@
         --ease-bouncy: cubic-bezier(0.4, 0, 0.2, 1); /* Standard Ease */
       }
 
+      /* Base Body Styles */
+      body {
+        background-color: var(--bg-app);
+        background-image: var(--bg-pattern);
+        background-size: 24px 24px;
+        color: #1E293B;
+        font-family: var(--font-body);
+        transition: background-color 0.3s ease;
+      }
+      
+      h1, h2, h3, h4, h5, h6 {
+        font-family: var(--font-heading);
+      }
+
       /* --- CLINICAL BASE STYLES (Neutralize Playful Markup) --- */
       
-      /* Force thin borders even if border-2/border-3 is used */
+      /* Force thin borders even if border-2/border-3 is used in JSX */
       .border-2, .border-3 { border-width: 1px !important; }
       
       /* Soften harsh dark borders */
-      .border-stone-900, .border-stone-800 { border-color: #E2E8F0 !important; }
+      .border-stone-900, .border-stone-800, .border-indigo-900 { border-color: #E2E8F0 !important; }
       
       /* Standardize radius */
       .rounded-2xl, .rounded-3xl, .rounded-blob { border-radius: 0.75rem !important; }
 
-      /* Hide decorative playful elements */
+      /* Hide decorative playful elements by default */
       svg.absolute.text-secondary { display: none; }
-      .absolute.rounded-full.opacity-20 { display: none !important; }
+      .absolute.rounded-full.opacity-20, .absolute.rounded-bl-full { display: none !important; }
       .icon-wiggle { animation: none !important; }
 
       /* Professional Button & Card Reset */
@@ -185,7 +199,7 @@
         --ease-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
       }
 
-      /* Restore Playful Styles */
+      /* Restore Playful Styles when theme is active */
       [data-theme="PLAYFUL"] .border-2 { border-width: 2px !important; }
       [data-theme="PLAYFUL"] .border-3 { border-width: 3px !important; }
       [data-theme="PLAYFUL"] .border-stone-900 { border-color: #0F172A !important; }
@@ -195,7 +209,7 @@
       [data-theme="PLAYFUL"] .rounded-blob { border-radius: 24px 24px 24px 4px !important; }
 
       [data-theme="PLAYFUL"] svg.absolute.text-secondary { display: block; }
-      [data-theme="PLAYFUL"] .absolute.rounded-full.opacity-20 { display: block !important; }
+      [data-theme="PLAYFUL"] .absolute.rounded-full.opacity-20, [data-theme="PLAYFUL"] .absolute.rounded-bl-full { display: block !important; }
       [data-theme="PLAYFUL"] .group:hover .icon-wiggle { animation: wiggle 0.5s ease-in-out !important; }
 
       [data-theme="PLAYFUL"] .btn-candy {

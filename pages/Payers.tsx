@@ -22,7 +22,7 @@ const Payers: React.FC<PayersProps> = ({ payers, setPayers }) => {
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto">
+    <div className="p-8 w-full max-w-full">
       <header className="mb-8 flex justify-between items-center">
         <div>
            <h1 className="text-3xl font-bold text-stone-900">Payer Master File</h1>

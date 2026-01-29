@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Clock, AlertTriangle, Battery, BatteryWarning, ShieldCheck, UserCheck, Calendar, Repeat, CheckCircle, Trash2, ArrowRight, SkipForward, AlertOctagon, Briefcase, ChevronRight, ChevronLeft, User, List, Tag, ShieldAlert, Globe, Users, Layers, AlertCircle } from 'lucide-react';
+import { X, Clock, AlertTriangle, Battery, BatteryWarning, ShieldCheck, UserCheck, Calendar, Repeat, CheckCircle, Trash2, ArrowRight, SkipForward, AlertOctagon, Briefcase, ChevronRight, ChevronLeft, User, List, Tag, ShieldAlert, Globe } from 'lucide-react';
 import { Client, Session, Authorization, Staff, Unavailability, Payer, Program, BehaviorType, Office } from '../types';
 import { toUTC, generateRecurringSessions, toWallTime, SYSTEM_TIMEZONE } from '../services/dateUtils';
 
@@ -22,7 +22,6 @@ interface AddSessionModalProps {
 }
 
 type WizardStep = 1 | 2 | 3 | 4;
-type SchedulingMode = 'SINGLE' | 'GROUP' | 'SUPERVISION';
 
 const SERVICE_CODES = [
     { code: '97151', label: 'Behavior Identification Assessment', allowedRoles: ['BCBA'] },
@@ -60,14 +59,13 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
 }) => {
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [conflictMode, setConflictMode] = useState(false);
-  const [mode, setMode] = useState<SchedulingMode>('SINGLE');
   
   const [potentialSessions, setPotentialSessions] = useState<Session[]>([]);
   const [conflicts, setConflicts] = useState<{ index: number, session: Session, conflictWith: string }[]>([]);
   const [skippedIndices, setSkippedIndices] = useState<Set<number>>(new Set());
 
   // Form State
-  const [clientIds, setClientIds] = useState<string[]>([]); // Replaces single clientId
+  const [clientId, setClientId] = useState('');
   const [staffId, setStaffId] = useState('');
   const [serviceCode, setServiceCode] = useState('97153');
   const [selectedModifiers, setSelectedModifiers] = useState<string[]>([]);
@@ -76,9 +74,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [duration, setDuration] = useState(60);
   const [fatigueScore, setFatigueScore] = useState(0);
   
-  // Supervision / Anchor State
-  const [anchorSession, setAnchorSession] = useState<Session | null>(null);
-
   // Recurrence State
   const [recurrence, setRecurrence] = useState<'NONE' | 'DAILY' | 'WEEKLY'>('NONE');
   const [recurrenceEndType, setRecurrenceEndType] = useState<'COUNT' | 'DATE'>('COUNT');
@@ -90,7 +85,8 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [editScope, setEditScope] = useState<'SINGLE' | 'SERIES'>('SINGLE');
 
   // Compliance State (Computed Real-Time)
-  const [authStatus, setAuthStatus] = useState<Record<string, 'OK' | 'WARNING' | 'ERROR'>>({});
+  const [authStatus, setAuthStatus] = useState<'OK' | 'WARNING' | 'ERROR'>('OK');
+  const [authMessage, setAuthMessage] = useState('');
   const [credStatus, setCredStatus] = useState<'OK' | 'ERROR'>('OK');
   const [credMessage, setCredMessage] = useState('');
   const [conflictStatus, setConflictStatus] = useState<'OK' | 'CONFLICT' | 'BLOCKED'>('OK');
@@ -98,17 +94,19 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [clientConflictStatus, setClientConflictStatus] = useState<'OK' | 'ERROR'>('OK');
   const [clientConflictMessage, setClientConflictMessage] = useState('');
   
+  const [payerStatus, setPayerStatus] = useState<'OK' | 'ERROR'>('OK');
+  const [payerMessage, setPayerMessage] = useState('');
+
   // TIMEZONE DETECTION
   const detectedTimezone = useMemo(() => {
-      if (clientIds.length === 0) return SYSTEM_TIMEZONE;
-      // Use first client for timezone default in group context
-      const client = clients.find(c => c.id === clientIds[0]);
+      if (!clientId) return SYSTEM_TIMEZONE;
+      const client = clients.find(c => c.id === clientId);
       if (client && client.officeIds && client.officeIds.length > 0) {
           const office = offices.find(o => o.id === client.officeIds[0]);
           if (office) return office.timezone;
       }
       return SYSTEM_TIMEZONE;
-  }, [clientIds, clients, offices]);
+  }, [clientId, clients, offices]);
 
   // Filtered Lists
   const filteredClients = clients.filter(c => {
@@ -119,16 +117,10 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   });
 
   const filteredStaff = staffList.filter(s => {
-      // In Supervision Mode, filter for supervisors (BCBA)
-      if (mode === 'SUPERVISION') {
-          return s.role === 'BCBA' && s.id !== anchorSession?.staffId;
-      }
-      if (clientIds.length === 0) return true;
-      // In Group/Single mode, find staff who share office with ANY selected client
-      const selectedClientObjects = clients.filter(c => clientIds.includes(c.id));
-      return selectedClientObjects.every(c => 
-          s.officeUnits?.some(oid => c.officeIds.includes(oid))
-      );
+      if (!clientId) return true;
+      const selectedClient = clients.find(c => c.id === clientId);
+      if (!selectedClient || !selectedClient.officeIds) return true;
+      return s.officeUnits?.some(oid => selectedClient.officeIds.includes(oid));
   });
 
   // Reset/Init form
@@ -141,23 +133,21 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
       setSkippedIndices(new Set());
       setSelectedDays([]);
       setRecurrenceEndType('COUNT');
-      setAuthStatus({});
-      setClientIds([]); // Reset
-      setAnchorSession(null);
-      setMode('SINGLE');
       
       const nextMonth = new Date();
       nextMonth.setDate(nextMonth.getDate() + 30);
       setRecurrenceEndDate(nextMonth.toISOString().split('T')[0]);
 
       if (initialData) {
-        // EDIT MODE
+        // EDIT MODE: Convert stored UTC back to Wall Time for the input fields
+        // We use the derived timezone to ensure they see "9:00 AM" if it was booked as 9 AM in that zone
         const initClient = clients.find(c => c.id === initialData.clientId);
         const initOffice = initClient?.officeIds[0] ? offices.find(o => o.id === initClient.officeIds[0]) : null;
         const initZone = initOffice ? initOffice.timezone : SYSTEM_TIMEZONE;
+
         const wallTime = toWallTime(initialData.startTime, initZone);
         
-        setClientIds([initialData.clientId]);
+        setClientId(initialData.clientId);
         setStaffId(initialData.staffId);
         setStartDate(wallTime.date || '');
         setStartTime(wallTime.time || '');
@@ -167,43 +157,27 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         setServiceCode(initialData.serviceCode || '97153');
         setSelectedModifiers(initialData.modifiers || []);
       } else if (prefillData) {
-        // PREFILL MODE (e.g. Schedule Click, Supervision Trigger)
-        if (prefillData.supervisionAnchorId) {
-            setMode('SUPERVISION');
-            const anchor = existingSessions.find(s => s.id === prefillData.supervisionAnchorId);
-            if (anchor) {
-                setAnchorSession(anchor);
-                setClientIds([anchor.clientId]); // Supervising THIS client
-                
-                // Prefill times from anchor
-                const wallTime = toWallTime(anchor.startTime, detectedTimezone);
-                setStartDate(wallTime.date || '');
-                setStartTime(wallTime.time || '');
-                setDuration(anchor.durationMinutes);
-                setServiceCode('97155'); // Default supervision code
-            }
+        setClientId(prefillData.clientId || '');
+        setStaffId(prefillData.staffId || '');
+        
+        if (prefillData.startTime && prefillData.startTime.includes('T')) {
+             const wallTime = toWallTime(prefillData.startTime, SYSTEM_TIMEZONE);
+             setStartDate(wallTime.date || '');
+             setStartTime(wallTime.time || '');
         } else {
-            // Standard prefill
-            if (prefillData.clientId) setClientIds([prefillData.clientId]);
-            if (prefillData.staffId) setStaffId(prefillData.staffId);
-            
-            if (prefillData.startTime && prefillData.startTime.includes('T')) {
-                 const wallTime = toWallTime(prefillData.startTime, SYSTEM_TIMEZONE);
-                 setStartDate(wallTime.date || '');
-                 setStartTime(wallTime.time || '');
-            } else {
-                const now = new Date();
-                now.setDate(now.getDate() + 1);
-                setStartDate(now.toISOString().split('T')[0]);
-                setStartTime('09:00');
-            }
-            setDuration(prefillData.durationMinutes || 60);
+            // Default next hour
+            const now = new Date();
+            now.setDate(now.getDate() + 1);
+            setStartDate(now.toISOString().split('T')[0]);
+            setStartTime('09:00');
         }
+        
+        setDuration(prefillData.durationMinutes || 60);
         setRecurrence('NONE');
+        setServiceCode('97153');
         setSelectedModifiers([]);
       } else {
-        // CLEAN SLATE
-        setClientIds([]);
+        setClientId('');
         setStaffId('');
         const now = new Date();
         setStartDate(now.toISOString().split('T')[0]);
@@ -216,26 +190,46 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
     }
   }, [isOpen, initialData, prefillData]);
 
-  // --- LOGIC ENGINE ---
+  // Real-Time Validation
   useEffect(() => {
     // 1. Context Validations (Step 1)
-    if (clientIds.length > 0 && staffId && serviceCode) {
+    if (clientId && staffId && serviceCode) {
+        // Payer Contract Validation
+        const client = clients.find(c => c.id === clientId);
+        const payer = payers.find(p => p.name === client?.payerName);
         
-        // Multi-Pass Authorization Check
-        const newAuthStatus: Record<string, 'OK' | 'WARNING' | 'ERROR'> = {};
-        
-        clientIds.forEach(cId => {
-            const auth = authorizations.find(a => a.clientId === cId && a.serviceCode === serviceCode);
-            if (!auth) {
-                newAuthStatus[cId] = 'WARNING'; // No Auth found
+        if (payer) {
+            const allowedRate = payer.rates.find(r => r.code === serviceCode);
+            if (!allowedRate) {
+                setPayerStatus('ERROR');
+                setPayerMessage(`Code ${serviceCode} not found in ${payer.name} contract.`);
             } else {
-                const remaining = auth.totalHours - auth.usedHours;
-                if (remaining <= 0) newAuthStatus[cId] = 'ERROR';
-                else if (remaining < 5) newAuthStatus[cId] = 'WARNING';
-                else newAuthStatus[cId] = 'OK';
+                setPayerStatus('OK');
+                setPayerMessage(`Covered by ${payer.name}.`);
             }
-        });
-        setAuthStatus(newAuthStatus);
+        } else {
+            setPayerStatus('OK');
+            setPayerMessage('No payer contract linked.');
+        }
+
+        // Auth
+        const auth = authorizations.find(a => a.clientId === clientId && a.serviceCode === serviceCode);
+        if (!auth) {
+            setAuthStatus('WARNING');
+            setAuthMessage(`No active authorization found for ${serviceCode}.`);
+        } else {
+            const remaining = auth.totalHours - auth.usedHours;
+            if (remaining <= 0) {
+                setAuthStatus('ERROR');
+                setAuthMessage('Authorization exhausted.');
+            } else if (remaining < 5) {
+                setAuthStatus('WARNING');
+                setAuthMessage(`Low balance: ${remaining.toFixed(1)}h remaining.`);
+            } else {
+                setAuthStatus('OK');
+                setAuthMessage(`Authorized. ${remaining.toFixed(1)}h available.`);
+            }
+        }
 
         // Credentials Logic
         const staff = staffList.find(s => s.id === staffId);
@@ -262,13 +256,14 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
     // 2. Logistics Validations (Step 2)
     if (startDate && startTime && duration && staffId) {
+        // Convert proposed time to UTC for comparison
         const proposedStartUTC = toUTC(startDate, startTime, detectedTimezone);
         const proposedEndUTC = new Date(new Date(proposedStartUTC).getTime() + duration * 60000).toISOString();
         
         const pStart = new Date(proposedStartUTC);
         const pEnd = new Date(proposedEndUTC);
 
-        // A. Staff Conflict (Always enforced)
+        // Staff Conflict
         let staffConflict = false;
         const staffSessions = existingSessions.filter(s => s.staffId === staffId && s.status !== 'CANCELLED' && s.id !== initialData?.id);
         for (const s of staffSessions) {
@@ -282,62 +277,32 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         setConflictStatus(staffConflict ? 'CONFLICT' : 'OK');
         setConflictMessage(staffConflict ? 'Staff has an overlapping session.' : 'Staff available.');
 
-        // B. Workload / Fatigue
+        // Workload / Fatigue
         const hour = parseInt(startTime.split(':')[0]); 
         let score = 10;
         if (hour >= 17) score += 40;
         if (duration > 90) score += 30;
         setFatigueScore(Math.min(100, score));
 
-        // C. Client Conflict (Conditional based on Mode)
+        // Client Conflict
         let clientConflict = false;
-        
-        // If Supervision mode, overlapping the Anchor session is EXPECTED and allowed.
-        // We only check for *other* overlaps not involved in the supervision.
-        if (mode !== 'SUPERVISION') {
-            for (const cId of clientIds) {
-                const cSessions = existingSessions.filter(s => s.clientId === cId && s.status !== 'CANCELLED' && s.id !== initialData?.id);
-                for (const s of cSessions) {
-                    const sStart = new Date(s.startTime);
-                    const sEnd = new Date(sStart.getTime() + s.durationMinutes * 60000);
-                    if (pStart < sEnd && pEnd > sStart) {
-                        clientConflict = true;
-                        break;
-                    }
-                }
-                if (clientConflict) break; 
-            }
-        } else {
-            // In Supervision, validate that we ARE overlapping the anchor correctly (Temporal Bounds)
-            if (anchorSession) {
-                const anchorStart = new Date(anchorSession.startTime);
-                const anchorEnd = new Date(anchorStart.getTime() + anchorSession.durationMinutes * 60000);
-                
-                if (pStart < anchorStart || pEnd > anchorEnd) {
-                    setClientConflictStatus('ERROR');
-                    setClientConflictMessage('Supervision must be within RBT session bounds.');
-                    return; // Exit early
-                }
+        const clientSessions = existingSessions.filter(s => s.clientId === clientId && s.status !== 'CANCELLED' && s.id !== initialData?.id);
+        for (const s of clientSessions) {
+            const sStart = new Date(s.startTime);
+            const sEnd = new Date(sStart.getTime() + s.durationMinutes * 60000);
+            if (pStart < sEnd && pEnd > sStart) {
+                clientConflict = true;
+                break;
             }
         }
-
         setClientConflictStatus(clientConflict ? 'ERROR' : 'OK');
         setClientConflictMessage(clientConflict ? 'Client is double-booked.' : 'Client available.');
     }
 
-  }, [clientIds, staffId, serviceCode, duration, startDate, startTime, authorizations, staffList, existingSessions, payers, clients, detectedTimezone, mode, anchorSession]);
+  }, [clientId, staffId, serviceCode, duration, startDate, startTime, authorizations, staffList, existingSessions, payers, clients, detectedTimezone]);
 
   const toggleModifier = (modCode: string) => {
       setSelectedModifiers(prev => prev.includes(modCode) ? prev.filter(c => c !== modCode) : [...prev, modCode]);
-  };
-
-  const toggleClientSelection = (cId: string) => {
-      if (mode === 'SINGLE') {
-          setClientIds([cId]);
-      } else {
-          // Multi-select for Groups
-          setClientIds(prev => prev.includes(cId) ? prev.filter(id => id !== cId) : [...prev, cId]);
-      }
   };
 
   const handleFinalSubmit = () => {
@@ -370,55 +335,44 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   };
 
   const generatePotentialSessions = () => {
+      const client = clients.find(c => c.id === clientId);
       const startDateTimeUTC = toUTC(startDate, startTime, detectedTimezone);
       const sessionsToCreate: Session[] = [];
       const seriesId = initialData?.seriesId || Math.random().toString(36).substr(2, 9);
-      
-      // Shared Group ID for 1:Many
-      const groupId = mode === 'GROUP' ? Math.random().toString(36).substr(2, 9) : undefined;
 
-      const createSessionBatch = (utcIso: string) => {
-          const batch: Session[] = [];
-          
-          clientIds.forEach(cId => {
-              const client = clients.find(c => c.id === cId);
-              // Auto-populate active targets
-              const clientPrograms = programs.filter(p => p.clientId === cId && p.status === 'ACTIVE');
-              const activeTargets = clientPrograms.flatMap(p => 
-                  p.targets.filter(t => t.status === 'IN_PROGRESS' || t.status === 'MAINTENANCE')
-              );
-              
-              const defaultBehaviors = [
-                  { id: 'b1', name: 'Maladaptive Behavior', type: BehaviorType.FREQUENCY, description: 'General tracking' }
-              ];
+      // Auto-populate active targets from programs
+      const clientPrograms = programs.filter(p => p.clientId === clientId && p.status === 'ACTIVE');
+      const activeTargets = clientPrograms.flatMap(p => 
+          p.targets.filter(t => t.status === 'IN_PROGRESS' || t.status === 'MAINTENANCE')
+      );
 
-              batch.push({
-                id: Math.random().toString(),
-                clientId: cId,
-                clientName: client?.name || 'Unknown',
-                staffId,
-                startTime: utcIso,
-                durationMinutes: duration,
-                burnoutRiskScore: fatigueScore,
-                travelMinutes: 15,
-                seriesId,
-                groupId, // Link groups
-                supervisionAnchorId: mode === 'SUPERVISION' ? anchorSession?.id : undefined, // Link supervision
-                status: 'SCHEDULED',
-                notes: mode === 'SUPERVISION' ? `Supervision of ${anchorSession?.clientName} with ${staffList.find(s => s.id === anchorSession?.staffId)?.name}` : '',
-                targets: activeTargets, 
-                behaviors: defaultBehaviors, 
-                behaviorLogs: [],
-                serviceCode,
-                modifiers: selectedModifiers
-              } as Session);
-          });
-          return batch;
-      };
+      const defaultBehaviors = [
+          { id: 'b1', name: 'Maladaptive Behavior', type: BehaviorType.FREQUENCY, description: 'General tracking' }
+      ];
+
+      const createSession = (utcIso: string) => ({
+        id: Math.random().toString(),
+        clientId,
+        clientName: client?.name || 'Unknown',
+        staffId,
+        startTime: utcIso, // Storing in UTC
+        durationMinutes: duration,
+        burnoutRiskScore: fatigueScore,
+        travelMinutes: 15,
+        seriesId,
+        status: 'SCHEDULED',
+        notes: '',
+        targets: activeTargets, 
+        behaviors: defaultBehaviors, 
+        behaviorLogs: [],
+        serviceCode,
+        modifiers: selectedModifiers
+      } as Session);
 
       if (recurrence === 'NONE') {
-          sessionsToCreate.push(...createSessionBatch(startDateTimeUTC));
+          sessionsToCreate.push({ ...createSession(startDateTimeUTC), id: initialData ? initialData.id : Math.random().toString() });
       } else {
+          // Use DateUtils to generate UTC strings respecting wall time rules
           const utcTimestamps = generateRecurringSessions(
               `${startDate}T${startTime}`, // Wall Time input
               detectedTimezone,
@@ -428,17 +382,14 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
           );
 
           utcTimestamps.forEach(ts => {
-              sessionsToCreate.push(...createSessionBatch(ts));
+              sessionsToCreate.push(createSession(ts));
           });
       }
       return sessionsToCreate;
   };
 
   const finalizeSave = (sessions: Session[]) => {
-      // Logic handling: The parent onSave expects (Session | Session[]).
-      // If we created multiple (Group), always send array.
-      // If we created single, check recurrence.
-      if (sessions.length === 1 && recurrence === 'NONE') onSave(sessions[0], editScope);
+      if (recurrence === 'NONE' || initialData) onSave(sessions[0], editScope);
       else onSave(sessions);
       onClose();
   };
@@ -459,18 +410,19 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         
         {/* Header */}
         <div className="px-6 py-5 border-b-3 border-stone-900 flex justify-between items-center bg-white relative">
+          {/* Decorative Pattern */}
+          <div className="absolute top-0 right-0 w-24 h-24 bg-stone-100 rounded-bl-full -z-0"></div>
+          
           <div className="relative z-10">
-             <h3 className="font-heading font-extrabold text-2xl text-stone-900">
-                 {conflictMode ? 'Resolve Conflicts' : 
-                  mode === 'SUPERVISION' ? 'Add Supervision' :
-                  mode === 'GROUP' ? 'Schedule Group Session' : 
-                  'Schedule Session'}
-             </h3>
+             <h3 className="font-heading font-extrabold text-2xl text-stone-900">{conflictMode ? 'Resolve Conflicts' : initialData ? 'Edit Session' : 'Schedule Session'}</h3>
              {!conflictMode && (
                  <p className="text-sm font-bold text-stone-500 mt-1">Step {currentStep} of 4</p>
              )}
           </div>
-          <button onClick={onClose} className="text-stone-900 hover:text-stone-700 transition-colors p-2 rounded-xl border-2 border-stone-200 hover:border-stone-900 bg-white relative z-10">
+          <button 
+            onClick={onClose} 
+            className="text-stone-900 hover:text-stone-700 transition-colors p-2 rounded-xl border-2 border-stone-200 hover:border-stone-900 hover:shadow-pop-sm active:translate-y-0.5 active:shadow-none bg-white relative z-10"
+          >
             <X size={20} strokeWidth={2.5} />
           </button>
         </div>
@@ -486,8 +438,18 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 ].map((s) => {
                     const isActive = currentStep === s.step;
                     const isCompleted = currentStep > s.step;
+                    
                     return (
-                        <div key={s.step} className={`flex-1 py-4 flex items-center justify-center text-xs font-bold border-b-2 transition-colors ${isActive ? 'border-indigo-600 text-indigo-700 bg-indigo-50' : isCompleted ? 'border-emerald-500 text-emerald-600' : 'border-transparent text-stone-400 bg-white'}`}>
+                        <div 
+                            key={s.step} 
+                            className={`flex-1 py-4 flex items-center justify-center text-xs font-bold border-b-2 transition-colors
+                                ${isActive 
+                                    ? 'border-indigo-600 text-indigo-700 bg-indigo-50' 
+                                    : isCompleted 
+                                        ? 'border-emerald-500 text-emerald-600' 
+                                        : 'border-transparent text-stone-400 bg-white'}
+                            `}
+                        >
                             <div className={`p-1 rounded-full mr-2 ${isActive ? 'bg-indigo-200' : isCompleted ? 'bg-emerald-100' : 'bg-stone-100'}`}>
                                 {isCompleted ? <CheckCircle size={14} strokeWidth={3} className="text-emerald-600"/> : <s.icon size={14} strokeWidth={2.5}/>}
                             </div>
@@ -499,9 +461,12 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         )}
 
         <div className="flex-1 overflow-y-auto p-8 bg-background relative">
+            {/* Background Pattern */}
+            <div className="absolute inset-0 opacity-10 pointer-events-none" style={{backgroundImage: 'radial-gradient(#1E293B 1px, transparent 1px)', backgroundSize: '16px 16px'}}></div>
+
             <div className="relative z-10">
                 {conflictMode ? (
-                    /* CONFLICT UI (Unchanged) */
+                    // CONFLICT RESOLUTION UI
                     <div className="space-y-6">
                         <div className="bg-amber-50 border-3 border-amber-900 shadow-pop-sm p-5 rounded-2xl">
                             <h4 className="text-amber-900 font-heading font-extrabold text-lg mb-1 flex items-center">
@@ -509,83 +474,65 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                             </h4>
                             <p className="text-amber-800 text-sm font-medium">Review overlapping sessions in the series.</p>
                         </div>
-                        {/* Conflict resolution logic... */}
+                        <div className="max-h-[300px] overflow-y-auto space-y-3 p-1">
+                            {potentialSessions.map((session, idx) => {
+                                const conflict = conflicts.find(c => c.index === idx);
+                                const isSkipped = skippedIndices.has(idx);
+                                const wallTime = toWallTime(session.startTime, detectedTimezone);
+                                return (
+                                    <div key={idx} className={`p-4 rounded-xl border-2 flex items-center justify-between transition-all ${conflict ? 'border-red-200 bg-red-50' : 'border-stone-200 bg-white'}`}>
+                                        <div>
+                                            <div className="flex items-center">
+                                                <span className={`text-sm font-bold ${isSkipped ? 'text-stone-400 line-through' : 'text-stone-800'}`}>
+                                                    {wallTime.displayDate}
+                                                </span>
+                                                {conflict && <span className="ml-3 text-[10px] font-black bg-red-500 text-white px-2 py-1 rounded-full uppercase tracking-wider shadow-sm">CONFLICT</span>}
+                                            </div>
+                                            <div className="text-xs text-stone-500 mt-1 font-bold">{conflict ? `Clash: ${conflict.conflictWith}` : 'Available'}</div>
+                                        </div>
+                                        <button onClick={() => {
+                                            const newSet = new Set(skippedIndices);
+                                            if (newSet.has(idx)) newSet.delete(idx); else newSet.add(idx);
+                                            setSkippedIndices(newSet);
+                                        }} className={`flex items-center px-4 py-2 rounded-lg text-xs font-bold border-2 transition-all shadow-sm active:translate-y-0.5 active:shadow-none ${isSkipped ? 'bg-stone-100 text-stone-500 border-stone-200' : 'bg-white text-emerald-600 border-emerald-500 hover:bg-emerald-50'}`}>
+                                            {isSkipped ? <><span className="mr-1">Skipped</span> <SkipForward size={14}/></> : <><span className="mr-1">Schedule</span> <CheckCircle size={14}/></>}
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
                     </div>
                 ) : (
                     <>
                         {/* STEP 1: CONTEXT */}
                         {currentStep === 1 && (
                             <div className="space-y-6 animate-in slide-in-from-right-4">
-                                
-                                {/* Mode Selector */}
-                                <div className="flex bg-stone-100 p-1 rounded-xl mb-4">
-                                    <button 
-                                        onClick={() => { setMode('SINGLE'); setClientIds([]); }}
-                                        disabled={!!initialData}
-                                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'SINGLE' ? 'bg-white shadow text-indigo-600' : 'text-stone-500'}`}
-                                    >
-                                        1:1 Therapy
-                                    </button>
-                                    <button 
-                                        onClick={() => { setMode('GROUP'); setClientIds([]); setServiceCode('97154'); }}
-                                        disabled={!!initialData}
-                                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'GROUP' ? 'bg-white shadow text-indigo-600' : 'text-stone-500'}`}
-                                    >
-                                        Group (1:N)
-                                    </button>
-                                    <button 
-                                        disabled // Triggered via Anchor only
-                                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'SUPERVISION' ? 'bg-indigo-100 text-indigo-700' : 'text-stone-400 opacity-50 cursor-not-allowed'}`}
-                                    >
-                                        Supervision
-                                    </button>
-                                </div>
-
                                 <div className="grid grid-cols-2 gap-6">
-                                    <div className="col-span-2">
-                                        <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">
-                                            {mode === 'GROUP' ? 'Select Cohort (Max 8)' : 'Client'}
-                                        </label>
+                                    <div>
+                                        <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Client</label>
+                                        <select 
+                                            value={clientId} 
+                                            onChange={(e) => setClientId(e.target.value)}
+                                            disabled={!!initialData}
+                                            className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl focus:border-accent focus:ring-4 focus:ring-accent/20 outline-none text-sm font-bold text-stone-800 shadow-sm transition-all"
+                                        >
+                                            <option value="">-- Select Client --</option>
+                                            {filteredClients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                        </select>
                                         
-                                        {/* Multi-Select Logic for Group */}
-                                        <div className="bg-white border-2 border-stone-300 rounded-xl p-2 max-h-40 overflow-y-auto">
-                                            {filteredClients.map(c => {
-                                                const isSelected = clientIds.includes(c.id);
-                                                const status = authStatus[c.id];
-                                                
-                                                return (
-                                                    <div 
-                                                        key={c.id}
-                                                        onClick={() => toggleClientSelection(c.id)}
-                                                        className={`flex items-center justify-between p-2 rounded-lg cursor-pointer mb-1 last:mb-0 transition-colors
-                                                            ${isSelected ? 'bg-indigo-50 border border-indigo-200' : 'hover:bg-stone-50 border border-transparent'}
-                                                        `}
-                                                    >
-                                                        <span className={`text-sm font-bold ${isSelected ? 'text-indigo-700' : 'text-stone-700'}`}>{c.name}</span>
-                                                        <div className="flex items-center">
-                                                            {status === 'ERROR' && <ShieldAlert size={14} className="text-red-500 mr-2" />}
-                                                            {status === 'WARNING' && <AlertTriangle size={14} className="text-amber-500 mr-2" />}
-                                                            {isSelected && <CheckCircle size={16} className="text-indigo-600" />}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                        {mode === 'SUPERVISION' && (
-                                            <div className="mt-2 text-xs font-bold text-indigo-600 flex items-center">
-                                                <Layers size={12} className="mr-1"/> Linked to: {anchorSession?.clientName} (RBT Session)
+                                        {clientId && (
+                                            <div className="mt-3 flex items-center text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg border-2 border-indigo-200 animate-in fade-in w-fit shadow-sm">
+                                                <Globe size={14} className="mr-2" strokeWidth={2.5} />
+                                                Timezone: {detectedTimezone}
                                             </div>
                                         )}
                                     </div>
-
-                                    <div className="col-span-2">
-                                        <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">
-                                            {mode === 'SUPERVISION' ? 'Supervisor (BCBA)' : 'Staff Provider'}
-                                        </label>
+                                    <div>
+                                        <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Staff</label>
                                         <select 
                                             value={staffId} 
                                             onChange={(e) => setStaffId(e.target.value)}
-                                            className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl focus:border-accent outline-none text-sm font-bold text-stone-800"
+                                            className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl focus:border-accent focus:ring-4 focus:ring-accent/20 outline-none text-sm font-bold text-stone-800 shadow-sm transition-all"
                                         >
                                             <option value="">-- Select Staff --</option>
                                             {filteredStaff.map(s => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
@@ -595,24 +542,23 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
                                 {/* Service Code Selector */}
                                 <div>
-                                    <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-3">Billing Code</label>
+                                    <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-3">Billing Code (CPT)</label>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
-                                        {SERVICE_CODES.filter(s => {
-                                            if (mode === 'GROUP') return s.label.includes('Group');
-                                            if (mode === 'SUPERVISION') return s.code === '97155' || s.code === '97156'; // Only supervision codes
-                                            return !s.label.includes('Group'); // Default 1:1
-                                        }).map(s => (
+                                        {SERVICE_CODES.map(s => (
                                             <button 
                                                 key={s.code}
                                                 onClick={() => setServiceCode(s.code)} 
                                                 className={`p-4 rounded-xl border-2 text-left transition-all relative group
                                                     ${serviceCode === s.code 
                                                         ? 'border-stone-900 bg-white shadow-pop text-stone-900' 
-                                                        : 'border-stone-200 bg-white hover:border-stone-400 text-stone-500'}
+                                                        : 'border-stone-200 bg-white hover:border-stone-400 hover:shadow-sm text-stone-500'}
                                                 `}
                                             >
                                                 <div className="flex justify-between items-center">
                                                     <div className={`font-heading font-bold text-lg`}>{s.code}</div>
+                                                    <div className="flex gap-1">
+                                                        {s.allowedRoles.map(r => <span key={r} className="text-[9px] bg-stone-100 border border-stone-200 px-1.5 py-0.5 rounded font-bold text-stone-500 uppercase">{r}</span>)}
+                                                    </div>
                                                 </div>
                                                 <div className="text-xs font-medium mt-1 truncate opacity-80">{s.label}</div>
                                                 {serviceCode === s.code && <div className="absolute top-2 right-2 text-accent"><CheckCircle size={20} strokeWidth={3} /></div>}
@@ -621,14 +567,47 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                                     </div>
                                 </div>
 
-                                {/* Validation Feedback */}
-                                {Object.values(authStatus).some(s => s !== 'OK') && (
-                                    <div className="bg-amber-50 p-3 rounded-xl border border-amber-200 text-xs text-amber-800 font-bold flex items-start">
-                                        <AlertTriangle size={14} className="mr-2 mt-0.5 flex-shrink-0" />
-                                        <div>
-                                            <p>Authorization Warning</p>
-                                            <p className="font-normal">Some clients in this group may not have valid authorizations for {serviceCode}.</p>
-                                        </div>
+                                {/* Modifiers */}
+                                <div>
+                                    <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Modifiers</label>
+                                    <div className="flex flex-wrap gap-2">
+                                        {MODIFIERS.map(mod => (
+                                            <button 
+                                                key={mod.code}
+                                                onClick={() => toggleModifier(mod.code)}
+                                                className={`px-4 py-2 rounded-lg border-2 text-xs font-bold transition-all flex items-center shadow-sm active:translate-y-0.5 active:shadow-none
+                                                    ${selectedModifiers.includes(mod.code) 
+                                                        ? 'bg-secondary text-stone-900 border-stone-900 shadow-pop-sm' 
+                                                        : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'}
+                                                `}
+                                            >
+                                                {mod.code} <span className="opacity-70 font-medium ml-1 hidden sm:inline">- {mod.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Live Validations Step 1 */}
+                                {(authStatus !== 'OK' || credStatus !== 'OK' || payerStatus !== 'OK') && (
+                                    <div className="space-y-3 mt-4 animate-in slide-in-from-top-2">
+                                        {authStatus !== 'OK' && (
+                                            <div className={`p-4 rounded-xl border-2 flex items-center text-xs font-bold shadow-sm ${authStatus === 'ERROR' ? 'bg-red-50 border-red-200 text-red-700' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
+                                                <ShieldAlert size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} />
+                                                {authMessage}
+                                            </div>
+                                        )}
+                                        {credStatus !== 'OK' && (
+                                            <div className="p-4 rounded-xl border-2 bg-red-50 border-red-200 text-red-700 text-xs font-bold flex items-center shadow-sm">
+                                                <UserCheck size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} />
+                                                {credMessage}
+                                            </div>
+                                        )}
+                                        {payerStatus !== 'OK' && (
+                                            <div className="p-4 rounded-xl border-2 bg-red-50 border-red-200 text-red-700 text-xs font-bold flex items-center shadow-sm">
+                                                <AlertOctagon size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} />
+                                                {payerMessage}
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -637,71 +616,178 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                         {/* STEP 2: LOGISTICS */}
                         {currentStep === 2 && (
                             <div className="space-y-6 animate-in slide-in-from-right-4">
+                                <div className="bg-indigo-50 border-2 border-indigo-200 p-4 rounded-xl flex items-start shadow-sm">
+                                    <Globe size={20} className="text-indigo-600 mt-0.5 mr-3 flex-shrink-0" strokeWidth={2.5} />
+                                    <div className="text-xs text-indigo-900 font-medium">
+                                        <strong className="block text-sm font-bold mb-1">Timezone Aware</strong>
+                                        Times entered below are relative to <span className="font-mono bg-indigo-100 px-1 rounded text-indigo-700">{detectedTimezone}</span>. The system handles DST automatically.
+                                    </div>
+                                </div>
+
                                 <div className="grid grid-cols-2 gap-6">
                                     <div>
                                         <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Date</label>
-                                        <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} disabled={mode === 'SUPERVISION'} className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl font-bold text-stone-800 disabled:bg-stone-100"/>
+                                        <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl focus:border-accent focus:ring-4 focus:ring-accent/20 outline-none font-bold text-stone-800 shadow-sm text-sm"/>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Time</label>
-                                        <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl font-bold text-stone-800"/>
+                                        <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl focus:border-accent focus:ring-4 focus:ring-accent/20 outline-none font-bold text-stone-800 shadow-sm text-sm"/>
                                     </div>
                                 </div>
                                 
                                 <div>
                                     <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Duration (Mins)</label>
+                                    <div className="flex gap-3 mb-4">
+                                        {[60, 90, 120, 180].map(mins => (
+                                            <button key={mins} onClick={() => setDuration(mins)} className={`flex-1 py-3 text-xs font-bold rounded-xl border-2 transition-all shadow-sm ${duration === mins ? 'bg-stone-900 text-white border-stone-900 shadow-pop-sm' : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'}`}>
+                                                {mins/60} hrs
+                                            </button>
+                                        ))}
+                                    </div>
                                     <input type="range" min="15" max="300" step="15" value={duration} onChange={(e) => setDuration(Number(e.target.value))} className="w-full h-3 bg-stone-200 rounded-full appearance-none cursor-pointer accent-accent"/>
                                     <div className="text-center text-sm font-extrabold text-stone-500 mt-2">{duration} minutes</div>
                                 </div>
 
-                                {/* Validation Feedback */}
-                                {mode === 'SUPERVISION' && (
-                                    <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl text-xs text-blue-800">
-                                        <strong>Supervision Check:</strong> Ensuring time falls within the RBT's session bounds.
-                                    </div>
-                                )}
-                                {clientConflictStatus === 'ERROR' && (
-                                    <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-bold flex items-center">
-                                        <AlertOctagon size={16} className="mr-2" /> {clientConflictMessage}
+                                {/* Live Validations Step 2 */}
+                                {(conflictStatus !== 'OK' || clientConflictStatus !== 'OK' || fatigueScore > 50) && (
+                                    <div className="space-y-3 mt-4 animate-in slide-in-from-top-2">
+                                        {conflictStatus !== 'OK' && (
+                                            <div className="p-4 rounded-xl border-2 bg-red-50 border-red-200 text-red-800 text-xs font-bold flex items-center shadow-sm">
+                                                <AlertOctagon size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} /> {conflictMessage}
+                                            </div>
+                                        )}
+                                        {clientConflictStatus !== 'OK' && (
+                                            <div className="p-4 rounded-xl border-2 bg-red-50 border-red-200 text-red-800 text-xs font-bold flex items-center shadow-sm">
+                                                <UserCheck size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} /> {clientConflictMessage}
+                                            </div>
+                                        )}
+                                        <div className={`p-4 rounded-xl border-2 flex items-center text-xs font-bold shadow-sm ${fatigueScore > 70 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-white border-stone-200 text-stone-600'}`}>
+                                            <BatteryWarning size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} />
+                                            Fatigue Risk Score: {fatigueScore}/100
+                                        </div>
                                     </div>
                                 )}
                             </div>
                         )}
 
-                        {/* STEP 3 & 4 (Simplified for brevity, similar logic to existing) */}
-                        {currentStep === 3 && <div className="text-center py-10 text-stone-400">Recurrence Settings...</div>}
-                        
-                        {currentStep === 4 && (
-                            <div className="space-y-4 animate-in slide-in-from-right-4">
-                                <div className="card-sticker p-6 rounded-2xl bg-white relative overflow-hidden">
-                                    <div className="relative z-10">
-                                        <h4 className="text-xl font-heading font-extrabold text-stone-900 mb-2">
-                                            {mode === 'GROUP' ? `Group Session (${clientIds.length} Clients)` : clients.find(c => c.id === clientIds[0])?.name}
-                                        </h4>
-                                        <div className="flex items-center text-sm font-bold text-stone-600">
-                                            <Calendar size={16} className="mr-2 text-stone-400"/> {new Date(startDate).toLocaleDateString()} at {startTime}
-                                        </div>
-                                        <div className="mt-4 flex items-center justify-between">
-                                            <span className="text-2xl font-black text-accent">{serviceCode}</span>
-                                            <span className="text-xs font-bold text-stone-400 uppercase">{staffList.find(s => s.id === staffId)?.name}</span>
-                                        </div>
-                                    </div>
-                                    {/* Decorator */}
-                                    <div className="absolute top-0 right-0 w-24 h-24 bg-tertiary rounded-bl-full opacity-20"></div>
-                                </div>
-                                
-                                {mode === 'GROUP' && (
-                                    <div className="bg-stone-50 p-4 rounded-xl border border-stone-200">
-                                        <h5 className="text-xs font-bold text-stone-500 uppercase mb-2">Roster</h5>
-                                        <div className="flex flex-wrap gap-2">
-                                            {clientIds.map(id => (
-                                                <span key={id} className="px-2 py-1 bg-white border border-stone-200 rounded text-xs font-bold text-stone-700">
-                                                    {clients.find(c => c.id === id)?.name}
-                                                </span>
-                                            ))}
+                        {/* STEP 3: CADENCE */}
+                        {currentStep === 3 && (
+                            <div className="space-y-6 animate-in slide-in-from-right-4">
+                                {initialData && (
+                                    <div className="p-5 bg-indigo-50 border-2 border-indigo-100 rounded-2xl mb-4 shadow-sm">
+                                        <h4 className="text-xs font-black text-indigo-900 uppercase tracking-widest mb-3">Modification Scope</h4>
+                                        <div className="flex space-x-6">
+                                            <label className="flex items-center space-x-3 text-sm font-bold text-stone-700 cursor-pointer">
+                                                <input type="radio" checked={editScope === 'SINGLE'} onChange={() => setEditScope('SINGLE')} className="w-5 h-5 text-accent border-2 border-stone-400 focus:ring-accent"/>
+                                                <span>Single Session</span>
+                                            </label>
+                                            <label className="flex items-center space-x-3 text-sm font-bold text-stone-700 cursor-pointer">
+                                                <input type="radio" checked={editScope === 'SERIES'} onChange={() => setEditScope('SERIES')} className="w-5 h-5 text-accent border-2 border-stone-400 focus:ring-accent"/>
+                                                <span>Future Series</span>
+                                            </label>
                                         </div>
                                     </div>
                                 )}
+
+                                <div>
+                                    <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-3">Recurrence Pattern</label>
+                                    <div className="grid grid-cols-3 gap-4">
+                                        {['NONE', 'DAILY', 'WEEKLY'].map(opt => (
+                                            <button 
+                                                key={opt}
+                                                onClick={() => setRecurrence(opt as any)}
+                                                className={`py-4 rounded-xl border-2 text-xs font-bold transition-all shadow-sm active:translate-y-0.5 active:shadow-none
+                                                    ${recurrence === opt 
+                                                        ? 'border-stone-900 bg-accent text-white shadow-pop-sm' 
+                                                        : 'border-stone-200 bg-white text-stone-600 hover:border-stone-400'}
+                                                `}
+                                            >
+                                                {opt}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {recurrence !== 'NONE' && (
+                                    <div className="p-6 bg-white rounded-2xl border-2 border-stone-200 shadow-pop-sm space-y-6">
+                                        {recurrence === 'WEEKLY' && (
+                                            <div>
+                                                <label className="block text-[10px] font-bold text-stone-400 uppercase tracking-widest mb-3">Repeat On</label>
+                                                <div className="flex justify-between">
+                                                    {['S','M','T','W','T','F','S'].map((d, i) => (
+                                                        <button key={i} onClick={() => toggleDay(i)} className={`w-10 h-10 rounded-xl text-xs font-bold flex items-center justify-center transition-all border-2 ${selectedDays.includes(i) ? 'bg-secondary text-stone-900 border-stone-900 shadow-pop-sm' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-400'}`}>
+                                                            {d}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                        <div className="flex items-center space-x-3 bg-stone-50 p-3 rounded-xl border border-stone-200 w-fit">
+                                            <span className="text-xs font-bold text-stone-500">End after</span>
+                                            <input type="number" value={recurrenceCount} onChange={(e) => setRecurrenceCount(Number(e.target.value))} className="w-16 p-2 rounded-lg border-2 border-stone-300 text-center font-bold text-sm outline-none focus:border-accent" min={2} max={52}/>
+                                            <span className="text-xs font-bold text-stone-500">occurrences</span>
+                                        </div>
+                                        <p className="text-[10px] text-stone-400 font-medium italic">
+                                            Note: Recurrence generates instances in {detectedTimezone}. DST shifts will be handled automatically.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* STEP 4: REVIEW */}
+                        {currentStep === 4 && (
+                            <div className="space-y-6 animate-in slide-in-from-right-4">
+                                {/* Summary Card */}
+                                <div className="card-sticker p-6 rounded-2xl relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 w-24 h-24 bg-tertiary rounded-bl-full opacity-20 -z-0"></div>
+                                    <div className="flex justify-between items-start mb-6 relative z-10">
+                                        <div>
+                                            <h4 className="text-2xl font-heading font-extrabold text-stone-900">{clients.find(c => c.id === clientId)?.name}</h4>
+                                            <div className="flex items-center text-sm font-bold text-stone-600 mt-2">
+                                                <Calendar size={16} className="mr-2 text-stone-400"/> 
+                                                {new Date(startDate).toLocaleDateString()}
+                                                <span className="mx-3 text-stone-300">|</span>
+                                                <Clock size={16} className="mr-2 text-stone-400"/>
+                                                {startTime} ({duration}m)
+                                            </div>
+                                            <div className="flex items-center text-xs font-bold text-indigo-600 mt-3 bg-indigo-50 w-fit px-2 py-1 rounded border border-indigo-100">
+                                                <Globe size={12} className="mr-1"/> {detectedTimezone}
+                                            </div>
+                                        </div>
+                                        <div className="text-right">
+                                            <div className="text-xl font-black text-accent">{serviceCode}</div>
+                                            <div className="text-xs font-bold text-stone-400 mt-1 uppercase tracking-wide">{staffList.find(s => s.id === staffId)?.name}</div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="flex flex-wrap gap-2 relative z-10">
+                                        {selectedModifiers.length > 0 ? selectedModifiers.map(mod => (
+                                            <span key={mod} className="text-[10px] font-bold bg-white border-2 border-stone-200 text-stone-600 px-3 py-1 rounded-full flex items-center shadow-sm">
+                                                <Tag size={10} className="mr-1 text-stone-400" /> {mod}
+                                            </span>
+                                        )) : <span className="text-[10px] text-stone-400 italic font-medium">No modifiers selected</span>}
+                                    </div>
+                                </div>
+
+                                {/* Final Status */}
+                                <div className="p-6 bg-stone-50 rounded-2xl border-2 border-stone-200 text-center">
+                                    <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-4">System Readiness Check</p>
+                                    <div className="flex justify-center gap-6 text-xs font-bold">
+                                        <span className={`flex items-center ${authStatus === 'OK' ? 'text-emerald-600' : 'text-red-600'}`}>
+                                            <ShieldCheck size={16} className="mr-1.5" strokeWidth={2.5}/> Auth
+                                        </span>
+                                        <span className={`flex items-center ${payerStatus === 'OK' ? 'text-emerald-600' : 'text-red-600'}`}>
+                                            <Briefcase size={16} className="mr-1.5" strokeWidth={2.5}/> Payer
+                                        </span>
+                                        <span className={`flex items-center ${conflictStatus === 'OK' ? 'text-emerald-600' : 'text-red-600'}`}>
+                                            <AlertOctagon size={16} className="mr-1.5" strokeWidth={2.5}/> Schedule
+                                        </span>
+                                        <span className={`flex items-center ${credStatus === 'OK' ? 'text-emerald-600' : 'text-red-600'}`}>
+                                            <UserCheck size={16} className="mr-1.5" strokeWidth={2.5}/> Creds
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
                         )}
                     </>
@@ -714,22 +800,37 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
             {conflictMode ? (
                 <>
                     <button onClick={() => setConflictMode(false)} className="px-6 py-3 text-stone-600 font-bold hover:bg-stone-100 rounded-xl transition-colors">Back to Editing</button>
-                    <button onClick={() => finalizeSave(potentialSessions.filter((_, i) => !skippedIndices.has(i)))} className="px-8 py-3 bg-stone-900 text-white font-bold rounded-xl shadow-pop">Confirm Schedule</button>
+                    <button onClick={() => finalizeSave(potentialSessions.filter((_, i) => !skippedIndices.has(i)))} className="px-8 py-3 bg-stone-900 text-white font-bold rounded-xl shadow-pop hover:shadow-pop-hover hover:-translate-y-0.5 active:translate-y-0 active:shadow-none transition-all border-2 border-stone-900">Confirm Schedule</button>
                 </>
             ) : (
                 <>
-                    <button onClick={onClose} className="px-6 py-3 text-stone-500 font-bold hover:text-stone-800 transition-colors">Cancel</button>
+                    {currentStep === 1 ? (
+                        <div className="flex gap-3">
+                            {initialData && onDelete && (
+                                <button onClick={() => { if(confirm('Delete?')) { onDelete(initialData.id, editScope); onClose(); } }} className="p-3 text-red-500 hover:bg-red-50 rounded-xl border-2 border-transparent hover:border-red-100 transition-colors"><Trash2 size={20}/></button>
+                            )}
+                            <button onClick={onClose} className="px-6 py-3 text-stone-500 font-bold hover:text-stone-800 transition-colors">Cancel</button>
+                        </div>
+                    ) : (
+                        <button onClick={() => setCurrentStep(prev => Math.max(1, prev - 1) as WizardStep)} className="px-6 py-3 text-stone-600 font-bold hover:bg-stone-100 rounded-xl flex items-center transition-colors">
+                            <ChevronLeft size={18} className="mr-1" strokeWidth={3}/> Back
+                        </button>
+                    )}
+
                     <button 
                         onClick={() => {
                             if (currentStep < 4) setCurrentStep(prev => Math.min(4, prev + 1) as WizardStep);
                             else handleFinalSubmit();
                         }}
-                        disabled={currentStep === 1 && (clientIds.length === 0 || !staffId)}
+                        disabled={currentStep === 1 && (!clientId || !staffId)}
                         className={`btn-candy px-8 py-3 text-white font-bold rounded-full flex items-center transition-all disabled:opacity-50 disabled:shadow-none disabled:translate-y-0
-                            ${authStatus && Object.values(authStatus).includes('ERROR') ? 'bg-red-600 hover:bg-red-700' : 'bg-accent hover:bg-violet-600'}
+                            ${authStatus === 'ERROR' || credStatus === 'ERROR' || payerStatus === 'ERROR' ? 'bg-red-600 hover:bg-red-700' : 'bg-accent hover:bg-violet-600'}
                         `}
                     >
-                        {currentStep === 4 ? 'Confirm & Schedule' : <>Next <ChevronRight size={18} className="ml-2" strokeWidth={3}/></>}
+                        {currentStep === 4 
+                            ? (authStatus === 'ERROR' || payerStatus === 'ERROR' ? 'Force Schedule' : 'Confirm & Schedule') 
+                            : <>Next <ChevronRight size={18} className="ml-2" strokeWidth={3}/></>
+                        }
                     </button>
                 </>
             )}

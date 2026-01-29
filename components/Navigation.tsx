@@ -28,9 +28,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange, onOpen
     { id: 'schedule', label: 'Schedule', icon: Calendar },
     { id: 'clinical', label: 'Clinical Flow', icon: Activity },
     { id: 'billing', label: 'Billing & AR', icon: FileText },
-    { id: 'payroll', label: 'Payroll Ops', icon: DollarSign }, 
     { id: 'insights', label: 'Insights', icon: Lightbulb },
-    { id: 'supervision', label: 'Supervision', icon: UserCheck },
     { id: 'compliance', label: 'Compliance', icon: ShieldCheck },
     { 
         id: 'admin', 
@@ -38,6 +36,8 @@ const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange, onOpen
         icon: Briefcase,
         children: [
             { id: 'staff', label: 'Staff Roster', icon: Users },
+            { id: 'payroll', label: 'Payroll Ops', icon: DollarSign }, 
+            { id: 'supervision', label: 'Supervision', icon: UserCheck },
             { id: 'offices', label: 'Offices', icon: Building2 },
             { id: 'payers', label: 'Payer Master', icon: CreditCard },
             { id: 'rates', label: 'Fee Schedule', icon: Hash },

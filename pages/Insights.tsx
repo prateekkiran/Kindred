@@ -260,7 +260,7 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className="p-8 w-full max-w-full space-y-6">
       
       {/* 1. Header & Global Filters */}
       <header className="flex flex-col space-y-6">

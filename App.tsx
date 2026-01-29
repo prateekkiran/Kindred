@@ -241,6 +241,8 @@ const App: React.FC = () => {
   };
 
   const handleStartSession = (sessionId: string) => {
+    // START TIMER FIX: Explicitly set status to IN_PROGRESS
+    setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, status: SessionStatus.IN_PROGRESS } : s));
     setActiveSessionId(sessionId);
     setCurrentTab('clinical');
   };

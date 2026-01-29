@@ -58,7 +58,7 @@ const Compliance: React.FC<ComplianceProps> = ({ authorizations, evvLogs, onRene
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto">
+    <div className="p-8 w-full max-w-full">
       <header className="mb-8">
         <h1 className="text-3xl font-bold text-stone-900 flex items-center">
           <Shield className="mr-3 text-indigo-600" size={32} />
