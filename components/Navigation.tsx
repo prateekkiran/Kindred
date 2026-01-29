@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { LayoutDashboard, Calendar, FileText, Activity, ShieldCheck, Users, Briefcase, Bell, Search, UserCheck, Settings, Lightbulb, Hexagon, CreditCard, DollarSign, Building2, ChevronDown, ChevronRight, Hash } from 'lucide-react';
+import { LayoutDashboard, Calendar, FileText, Activity, ShieldCheck, Users, Briefcase, Bell, Search, UserCheck, Settings, Lightbulb, Hexagon, CreditCard, DollarSign, Building2, ChevronDown, ChevronRight, Hash, BookOpen } from 'lucide-react';
 
 interface NavigationProps {
   currentTab: string;
@@ -27,6 +27,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange, onOpen
     { id: 'clients', label: 'Clients', icon: Users },
     { id: 'schedule', label: 'Schedule', icon: Calendar },
     { id: 'clinical', label: 'Clinical Flow', icon: Activity },
+    { id: 'notes', label: 'Documentation', icon: BookOpen },
     { id: 'billing', label: 'Billing & AR', icon: FileText },
     { id: 'insights', label: 'Insights', icon: Lightbulb },
     { id: 'compliance', label: 'Compliance', icon: ShieldCheck },

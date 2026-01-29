@@ -20,6 +20,7 @@ import Settings from './pages/Settings';
 import Payers from './pages/Payers';
 import Offices from './pages/Offices'; 
 import FeeSchedule from './pages/FeeSchedule'; 
+import SessionNotes from './pages/SessionNotes'; // New Import
 import NoteReviewModal from './components/NoteReviewModal';
 import AddSessionModal from './components/AddSessionModal';
 import NewClientWizard from './components/NewClientWizard';
@@ -525,6 +526,11 @@ const App: React.FC = () => {
           allSessions={sessions}
           onSessionSelect={(id) => setActiveSessionId(id)}
           onSessionComplete={handleSessionComplete}
+        />;
+      case 'notes':
+        return <SessionNotes 
+          sessions={sessions} 
+          onUpdateSession={(updated, scope) => handleUpdateSession(updated, scope)}
         />;
       case 'insights':
         return <Insights sessions={sessions} clients={clients} staff={staff} />;
