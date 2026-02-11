@@ -46,15 +46,15 @@ export const MOCK_CLIENTS: Client[] = [
     icd10: 'F84.0',
     authorizedHours: 20, 
     usedHours: 12, 
-    payerName: 'BlueCross BlueShield', // Legacy ref
-    payerId: 'p1', // Legacy ref
+    payerName: 'BlueCross BlueShield', 
+    payerId: 'p1', 
     policies: [
         { id: 'pol1', payerId: 'p1', payerName: 'BlueCross BlueShield', memberId: 'XJY123456789', relationship: 'PRIMARY', startDate: '2023-01-01', status: 'ACTIVE' }
     ],
     intakeDate: '2023-01-15',
     status: 'ACTIVE',
     avatarUrl: undefined,
-    officeIds: ['off1'] // Mapped to North County
+    officeIds: ['off1'] // North County
   },
   { 
     id: '2', 
@@ -78,7 +78,7 @@ export const MOCK_CLIENTS: Client[] = [
     intakeDate: '2023-03-10',
     status: 'ACTIVE',
     avatarUrl: undefined,
-    officeIds: ['off2'] // Mapped to Downtown
+    officeIds: ['off2'] // Downtown
   }, 
   { 
     id: '3', 
@@ -102,11 +102,10 @@ export const MOCK_CLIENTS: Client[] = [
     intakeDate: '2023-06-01',
     status: 'ACTIVE',
     avatarUrl: undefined,
-    officeIds: ['off1', 'off2'] // Mapped to both
+    officeIds: ['off1', 'off2'] // Both
   },
 ];
 
-// ... (Rest of Mock Data)
 export const MOCK_STAFF: Staff[] = [
   { 
     id: 'st1', 
@@ -126,7 +125,8 @@ export const MOCK_STAFF: Staff[] = [
     phone: '555-987-1234',
     address: '456 Elm St, Springfield',
     dob: '1995-04-12',
-    officeUnits: ['off1'] // North County
+    officeUnits: ['off1'],
+    assignedClientIds: ['1', '3'] // Works with Liam & Noah
   },
   { 
     id: 'st2', 
@@ -145,7 +145,8 @@ export const MOCK_STAFF: Staff[] = [
     phone: '555-456-7890',
     address: '789 Oak Ave, Springfield',
     dob: '1990-08-25',
-    officeUnits: ['off2'] // Downtown
+    officeUnits: ['off2'],
+    assignedClientIds: ['2'] // Works with Emma
   },
   { 
     id: 'st3', 
@@ -161,7 +162,8 @@ export const MOCK_STAFF: Staff[] = [
     avatarUrl: 'https://i.pravatar.cc/150?u=st3',
     email: 'jessica.r@clinic.com',
     dob: '1998-02-14',
-    officeUnits: ['off1', 'off2'] // Roving
+    officeUnits: ['off1', 'off2'], // Roving
+    assignedClientIds: ['2', '3'] // Works with Emma & Noah
   },
   { 
     id: 'st4', 
@@ -179,7 +181,8 @@ export const MOCK_STAFF: Staff[] = [
     taxonomyCode: '103K00000X',
     email: 'david.k@clinic.com',
     dob: '1985-11-30',
-    officeUnits: ['off1']
+    officeUnits: ['off1'],
+    assignedClientIds: ['1', '2', '3'] // Supervises All
   },
   { 
     id: 'st5', 
@@ -194,7 +197,8 @@ export const MOCK_STAFF: Staff[] = [
     avatarUrl: 'https://i.pravatar.cc/150?u=st5',
     email: 'amanda.b@clinic.com',
     dob: '2000-06-15',
-    officeUnits: ['off2']
+    officeUnits: ['off2'],
+    assignedClientIds: ['2']
   },
 ];
 
@@ -242,52 +246,153 @@ export const MOCK_PAYERS: Payer[] = [
 ];
 
 export const MOCK_PROGRAMS: Program[] = [
+  // --- CLIENT 1: LIAM J. (DTT & NET) ---
   {
-    id: 'prog1',
+    id: 'prog1_liam',
     clientId: '1',
     name: 'Communication Skills',
     domain: 'Communication',
     status: 'ACTIVE',
     targets: [
       {
-        id: 't1',
-        name: 'Mand for Water',
-        program: 'Communication Skills',
-        programId: 'prog1',
-        type: TargetType.DTT,
-        status: 'IN_PROGRESS',
-        trials: [],
-        masteryCriteria: { percentage: 80, consecutiveSessions: 3, minTrials: 10 }
-      },
-      {
-        id: 't2',
+        id: 't1_liam',
         name: 'Tact Animals',
         program: 'Communication Skills',
-        programId: 'prog1',
+        programId: 'prog1_liam',
         type: TargetType.DTT,
         status: 'IN_PROGRESS',
         trials: [],
-        masteryCriteria: { percentage: 90, consecutiveSessions: 2, minTrials: 10 }
+        masteryCriteria: { percentage: 90, consecutiveSessions: 3, minTrials: 10 },
+        instructions: "Show flashcard. Ask 'What is this?'. Prompt hierarchy: Verbal > Gestural."
+      },
+      {
+        id: 't2_liam',
+        name: 'Mand for Missing Item',
+        program: 'Communication Skills',
+        programId: 'prog1_liam',
+        type: TargetType.NET,
+        status: 'IN_PROGRESS',
+        trials: [],
+        masteryCriteria: { percentage: 80, consecutiveSessions: 2, minTrials: 5 },
+        instructions: "Contrive situation where needed item is missing. Wait for request."
       }
     ]
   },
   {
-    id: 'prog2',
+    id: 'prog2_liam',
+    clientId: '1',
+    name: 'Adaptive Skills',
+    domain: 'Adaptive',
+    status: 'ACTIVE',
+    targets: [
+        {
+            id: 't3_liam',
+            name: 'Shoe Tying',
+            program: 'Adaptive Skills',
+            programId: 'prog2_liam',
+            type: TargetType.DTT,
+            status: 'IN_PROGRESS',
+            trials: [],
+            masteryCriteria: { percentage: 100, consecutiveSessions: 3, minTrials: 1 },
+            instructions: "Forward chaining. Step 1: Cross laces."
+        }
+    ]
+  },
+
+  // --- CLIENT 2: EMMA S. (FLUENCY & INTERVAL) ---
+  {
+    id: 'prog1_emma',
     clientId: '2',
     name: 'Social Skills',
     domain: 'Social',
     status: 'ACTIVE',
     targets: [
       {
-        id: 't3',
-        name: 'Eye Contact',
+        id: 't1_emma',
+        name: 'Peer Play Engagement',
         program: 'Social Skills',
-        programId: 'prog2',
+        programId: 'prog1_emma',
+        type: TargetType.INTERVAL,
+        status: 'IN_PROGRESS',
+        trials: [],
+        masteryCriteria: { percentage: 80, consecutiveSessions: 3, minTrials: 10 },
+        targetConfig: { intervalSeconds: 60, intervalType: 'PARTIAL' },
+        instructions: "Observe 10 min play period. Record partial interval if engagement occurs."
+      },
+      {
+        id: 't2_emma',
+        name: 'Sustained Attention',
+        program: 'Social Skills',
+        programId: 'prog1_emma',
         type: TargetType.DURATION,
         status: 'IN_PROGRESS',
         trials: [],
-        masteryCriteria: { percentage: 80, consecutiveSessions: 3, minTrials: 5 }
+        masteryCriteria: { percentage: 100, consecutiveSessions: 2, minTrials: 1 },
+        instructions: "Measure total duration of independent reading."
       }
+    ]
+  },
+  {
+    id: 'prog2_emma',
+    clientId: '2',
+    name: 'Academic Fluency',
+    domain: 'Academic',
+    status: 'ACTIVE',
+    targets: [
+        {
+            id: 't3_emma',
+            name: 'Sight Words List A',
+            program: 'Academic Fluency',
+            programId: 'prog2_emma',
+            type: TargetType.FLUENCY,
+            status: 'IN_PROGRESS',
+            trials: [],
+            masteryCriteria: { percentage: 90, consecutiveSessions: 3, minTrials: 1 },
+            targetConfig: { durationSeconds: 60 },
+            instructions: "Present cards for 1 minute. Count correct responses."
+        }
+    ]
+  },
+
+  // --- CLIENT 3: NOAH B. (DURATION & FREQUENCY) ---
+  {
+    id: 'prog1_noah',
+    clientId: '3',
+    name: 'Behavior Reduction',
+    domain: 'Behavior',
+    status: 'ACTIVE',
+    targets: [
+      {
+        id: 't1_noah',
+        name: 'Functional Communication (FCR)',
+        program: 'Behavior Reduction',
+        programId: 'prog1_noah',
+        type: TargetType.FREQUENCY,
+        status: 'IN_PROGRESS',
+        trials: [],
+        masteryCriteria: { percentage: 80, consecutiveSessions: 5, minTrials: 1 },
+        instructions: "Count every independent request for 'break' instead of aggression."
+      }
+    ]
+  },
+  {
+    id: 'prog2_noah',
+    clientId: '3',
+    name: 'Tolerance Training',
+    domain: 'Adaptive',
+    status: 'ACTIVE',
+    targets: [
+        {
+            id: 't2_noah',
+            name: 'Waiting for Reinforcer',
+            program: 'Tolerance Training',
+            programId: 'prog2_noah',
+            type: TargetType.DURATION,
+            status: 'IN_PROGRESS',
+            trials: [],
+            masteryCriteria: { percentage: 80, consecutiveSessions: 3, minTrials: 3 },
+            instructions: "Measure wait time after 'wait' command until reinforcement delivered."
+        }
     ]
   }
 ];
@@ -297,147 +402,223 @@ export const MOCK_BEHAVIOR_LOGS: BehaviorLog[] = [
   { id: 'bLog2', behaviorId: 'b2', timestamp: Date.now() - 200000, value: 5, intensity: 5, note: 'Denied Access' }
 ];
 
-export const MOCK_SESSIONS: Session[] = [
-  {
-    id: 's1',
-    clientId: '1',
-    clientName: 'Liam J.',
-    staffId: 'st1',
-    startTime: new Date(new Date().setHours(9, 0, 0, 0)).toISOString(),
-    durationMinutes: 120,
-    status: SessionStatus.SCHEDULED,
-    notes: '',
-    targets: MOCK_PROGRAMS[0].targets,
-    behaviors: [
-        { id: 'b1', name: 'Tantrum', type: BehaviorType.DURATION, description: 'Crying with drop' },
-        { id: 'b2', name: 'Aggression', type: BehaviorType.FREQUENCY, description: 'Hitting/Kicking' }
-    ],
-    behaviorLogs: [],
-    burnoutRiskScore: 10,
-    travelMinutes: 20
-  },
-  {
-    id: 's2',
-    clientId: '2',
-    clientName: 'Emma S.',
-    staffId: 'st2',
-    startTime: new Date(new Date().setHours(13, 0, 0, 0)).toISOString(),
-    durationMinutes: 90,
-    status: SessionStatus.SCHEDULED,
-    notes: '',
-    targets: MOCK_PROGRAMS[1].targets,
-    behaviors: [],
-    behaviorLogs: [],
-    burnoutRiskScore: 30,
-    travelMinutes: 15
-  },
-  {
-    id: 's3',
-    clientId: '3',
-    clientName: 'Noah B.',
-    staffId: 'st3',
-    startTime: new Date(new Date().setHours(15, 30, 0, 0)).toISOString(),
-    durationMinutes: 120,
-    status: SessionStatus.SCHEDULED,
-    notes: '',
-    targets: [],
-    behaviors: [],
-    behaviorLogs: [],
-    burnoutRiskScore: 20,
-    travelMinutes: 25
-  },
-  {
-    id: 's4',
-    clientId: '1',
-    clientName: 'Liam J.',
-    staffId: 'st1',
-    startTime: new Date(new Date().setDate(new Date().getDate() - 1)).toISOString(),
-    durationMinutes: 120,
-    status: SessionStatus.COMPLETED,
-    notes: '**S (Subjective):** Client was happy.\n**O (Objective):** Ran targets.\n**A (Assessment):** Good progress.\n**P (Plan):** Continue.',
-    targets: MOCK_PROGRAMS[0].targets,
-    behaviors: [],
-    behaviorLogs: MOCK_BEHAVIOR_LOGS,
-    burnoutRiskScore: 15,
-    travelMinutes: 20,
-    signedByBCBA: false
-  }
-];
+// --- DYNAMICALLY GENERATED SESSIONS ---
+const generateTodaySessions = (): Session[] => {
+    const today = new Date();
+    const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+    const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+
+    return [
+        {
+            id: 's1',
+            clientId: '1', // Liam
+            clientName: 'Liam J.',
+            staffId: 'st1', // Sarah L.
+            startTime: new Date(new Date().setHours(8, 30, 0, 0)).toISOString(), // 8:30 AM Today
+            durationMinutes: 120,
+            status: SessionStatus.COMPLETED, // Done
+            notes: 'Client was cooperative. Ran DTT programs for tacting.',
+            targets: [MOCK_PROGRAMS[0].targets[0]],
+            behaviors: [],
+            behaviorLogs: MOCK_BEHAVIOR_LOGS,
+            burnoutRiskScore: 15,
+            travelMinutes: 20,
+            serviceCode: '97153'
+        },
+        {
+            id: 's2',
+            clientId: '1', // Liam
+            clientName: 'Liam J.',
+            staffId: 'st4', // David K (BCBA)
+            startTime: new Date(new Date().setHours(11, 0, 0, 0)).toISOString(), // 11:00 AM Today
+            durationMinutes: 60,
+            status: SessionStatus.SCHEDULED,
+            notes: '',
+            targets: [],
+            behaviors: [],
+            behaviorLogs: [],
+            burnoutRiskScore: 10,
+            travelMinutes: 0,
+            serviceCode: '97155', // Supervision
+            modifiers: ['HO']
+        },
+        {
+            id: 's3',
+            clientId: '2', // Emma
+            clientName: 'Emma S.',
+            staffId: 'st2', // Mike T.
+            startTime: new Date(new Date().setHours(13, 0, 0, 0)).toISOString(), // 1:00 PM Today
+            durationMinutes: 90,
+            status: SessionStatus.IN_PROGRESS, // Active
+            notes: '',
+            targets: [MOCK_PROGRAMS[2].targets[0], MOCK_PROGRAMS[3].targets[0]], // Interval & Fluency
+            behaviors: [],
+            behaviorLogs: [],
+            burnoutRiskScore: 30,
+            travelMinutes: 15,
+            serviceCode: '97153'
+        },
+        {
+            id: 's4',
+            clientId: '3', // Noah
+            clientName: 'Noah B.',
+            staffId: 'st3', // Jessica R.
+            startTime: new Date(new Date().setHours(15, 30, 0, 0)).toISOString(), // 3:30 PM Today
+            durationMinutes: 120,
+            status: SessionStatus.SCHEDULED,
+            notes: '',
+            targets: [MOCK_PROGRAMS[4].targets[0]], 
+            behaviors: [{ id: 'b3', name: 'Elopement', type: BehaviorType.FREQUENCY, description: 'Running away' }],
+            behaviorLogs: [],
+            burnoutRiskScore: 20,
+            travelMinutes: 25,
+            serviceCode: '97153'
+        },
+        {
+            id: 's5',
+            clientId: '1', // Liam
+            clientName: 'Liam J.',
+            staffId: 'st1', // Sarah
+            startTime: new Date(tomorrow.setHours(9, 0, 0, 0)).toISOString(), // 9:00 AM Tomorrow
+            durationMinutes: 120,
+            status: SessionStatus.SCHEDULED,
+            notes: '',
+            targets: [MOCK_PROGRAMS[0].targets[0]],
+            behaviors: [],
+            behaviorLogs: [],
+            burnoutRiskScore: 10,
+            travelMinutes: 20
+        },
+        {
+            id: 's6',
+            clientId: '3', // Noah
+            clientName: 'Noah B.',
+            staffId: 'st3', // Jessica
+            startTime: new Date(yesterday.setHours(14, 0, 0, 0)).toISOString(), // Yesterday
+            durationMinutes: 120,
+            status: SessionStatus.COMPLETED,
+            notes: 'High frequency of elopement today. Antecedent intervention ineffective.',
+            targets: [MOCK_PROGRAMS[4].targets[0]],
+            behaviors: [],
+            behaviorLogs: [],
+            burnoutRiskScore: 45,
+            travelMinutes: 30,
+            signedByBCBA: false // Needs review
+        }
+    ];
+};
+
+export const MOCK_SESSIONS: Session[] = generateTodaySessions();
 
 export const MOCK_CLAIMS: Claim[] = [
+  // ... (Billing Data)
   {
     id: 'c1',
-    sessionId: 's4',
-    clientName: 'Liam J.',
+    sessionId: 's6',
+    clientName: 'Noah B.',
     dateOfService: new Date(new Date().setDate(new Date().getDate() - 1)).toISOString(),
-    amount: 150.00,
+    amount: 160.00,
     paidAmount: 0,
     status: ClaimStatus.DRAFT,
     scrubFailures: [],
-    payer: 'BlueCross BlueShield',
+    payer: 'UnitedHealth',
     cptCode: '97153'
   },
-  {
-    id: 'c2',
-    sessionId: 's_old',
-    clientName: 'Emma S.',
-    dateOfService: new Date(new Date().setDate(new Date().getDate() - 10)).toISOString(),
-    amount: 200.00,
-    paidAmount: 0,
-    status: ClaimStatus.DENIED,
-    scrubFailures: [],
-    payer: 'Medicaid',
-    cptCode: '97153',
-    denialPrediction: {
-        probability: 90,
-        reason: 'Missing Modifier',
-        suggestedAction: 'Add modifier XP',
-        confidenceScore: 95,
-        rootCauseCategory: 'Coding'
-    }
-  }
+  // ... (More claims)
 ];
 
+// --- COMPLIANCE DATA FOR RENEWAL REPORT ---
 export const MOCK_AUTHORIZATIONS: Authorization[] = [
   {
     id: 'auth1',
-    authNumber: 'AUTH-001',
+    authNumber: 'AUTH-2023-001',
     clientId: '1',
     clientName: 'Liam J.',
     payer: 'BlueCross BlueShield',
     serviceCode: '97153',
-    totalHours: 500,
-    usedHours: 120,
+    totalHours: 1000,
+    usedHours: 985, // 98.5% - Critical for Renewal
     startDate: '2023-01-01',
-    endDate: '2023-12-31',
-    status: 'ACTIVE'
+    endDate: new Date(new Date().setDate(new Date().getDate() + 10)).toISOString(), // Expires soon
+    status: 'EXHAUSTED',
+    notes: 'High utilization due to summer intensity increase.'
   },
   {
     id: 'auth2',
-    authNumber: 'AUTH-002',
+    authNumber: 'AUTH-2023-002',
     clientId: '2',
     clientName: 'Emma S.',
     payer: 'Medicaid',
     serviceCode: '97153',
-    totalHours: 300,
-    usedHours: 280,
-    startDate: '2023-01-01',
-    endDate: '2023-12-31',
+    totalHours: 600,
+    usedHours: 540, // 90% - Warning
+    startDate: '2023-03-01',
+    endDate: new Date(new Date().setMonth(new Date().getMonth() + 2)).toISOString(),
     status: 'WARNING'
+  },
+  {
+    id: 'auth3',
+    authNumber: 'AUTH-2023-003',
+    clientId: '3',
+    clientName: 'Noah B.',
+    payer: 'UnitedHealth',
+    serviceCode: '97153',
+    totalHours: 800,
+    usedHours: 200, // Low utilization
+    startDate: '2023-06-01',
+    endDate: new Date(new Date().setDate(new Date().getDate() + 25)).toISOString(), // Expires in 25 days
+    status: 'ACTIVE'
+  },
+  {
+    id: 'auth4',
+    authNumber: 'AUTH-2023-004',
+    clientId: '1',
+    clientName: 'Liam J.',
+    payer: 'BlueCross BlueShield',
+    serviceCode: '97155', // Supervision
+    totalHours: 200,
+    usedHours: 45,
+    startDate: '2023-01-01',
+    endDate: '2024-01-01',
+    status: 'ACTIVE'
   }
 ];
 
 export const MOCK_EVV_LOGS: EVVLog[] = [
   {
     id: 'evv1',
-    sessionId: 's4',
-    staffName: 'Sarah L.',
-    clientName: 'Liam J.',
+    sessionId: 's6',
+    staffName: 'Jessica R.',
+    clientName: 'Noah B.',
     checkInTime: new Date(new Date().setDate(new Date().getDate() - 1)).toISOString(),
     checkOutTime: new Date(new Date().setDate(new Date().getDate() - 1)).toISOString(),
     gpsMatch: true,
     signatureCaptured: true,
     status: 'COMPLIANT',
+    locationName: 'Home'
+  },
+  {
+    id: 'evv2',
+    sessionId: 's_old',
+    staffName: 'Mike T.',
+    clientName: 'Emma S.',
+    checkInTime: new Date(new Date().setDate(new Date().getDate() - 5)).toISOString(),
+    checkOutTime: new Date(new Date().setDate(new Date().getDate() - 5)).toISOString(),
+    gpsMatch: false, // GPS Mismatch
+    signatureCaptured: true,
+    status: 'NON_COMPLIANT',
+    locationName: 'Park (Unknown)'
+  },
+  {
+    id: 'evv3',
+    sessionId: 's_old_2',
+    staffName: 'Sarah L.',
+    clientName: 'Liam J.',
+    checkInTime: new Date(new Date().setDate(new Date().getDate() - 2)).toISOString(),
+    checkOutTime: new Date(new Date().setDate(new Date().getDate() - 2)).toISOString(),
+    gpsMatch: true,
+    signatureCaptured: false, // Missing Sig
+    status: 'MISSING_DATA',
     locationName: 'Home'
   }
 ];

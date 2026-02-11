@@ -99,11 +99,17 @@ export const optimizeScheduleWithReasoning = async (
         Task:
         1. Analyze the current schedule.
         2. Re-assign staff to sessions to optimize the day.
-        3. Provide a step-by-step "Reasoning Trace" explaining your logic (e.g., "Swapped Staff A because...").
+        3. Provide a structured "Reasoning Trace" explaining your logic.
+
+        Format the "reasoningTrace" as concise Markdown:
+        - Use headers (###) for sections like "Analysis" and "Optimization Actions".
+        - Use bullet points for specific moves.
+        - Bold (**) key staff names or changes.
+        - Keep it professional, crisp, and easy to scan. Avoid conversational filler.
 
         Return JSON ONLY:
         {
-            "reasoningTrace": "Step 1: Analyzed locations... Step 2: Noticed Staff A is high burnout...",
+            "reasoningTrace": "markdown string...",
             "optimizedAssignments": [
                 { "sessionId": "string", "newStaffName": "string", "reason": "string", "simulatedLocation": "string" }
             ],

@@ -11,6 +11,7 @@ interface RichTextEditorProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  readOnly?: boolean;
 }
 
 // Expose a ref type for parent components to insert text
@@ -18,13 +19,21 @@ export interface RichTextEditorHandle {
   insertAtCursor: (text: string) => void;
 }
 
-const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, onChange, placeholder, className }, ref) => {
+const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, onChange, placeholder, className, readOnly = false }, ref) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [viewMode, setViewMode] = useState<'EDIT' | 'PREVIEW' | 'SPLIT'>('EDIT');
+
+  // Force Preview mode if readOnly
+  useEffect(() => {
+    if (readOnly) {
+        setViewMode('PREVIEW');
+    }
+  }, [readOnly]);
 
   // Expose insertion method to parent
   React.useImperativeHandle(ref, () => ({
     insertAtCursor: (text: string) => {
+      if (readOnly) return;
       const textarea = textareaRef.current;
       if (!textarea) return;
 
@@ -44,6 +53,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
   }));
 
   const handleFormat = (format: string) => {
+    if (readOnly) return;
     if (viewMode === 'PREVIEW') setViewMode('EDIT'); // Force edit mode
     
     setTimeout(() => {
@@ -128,86 +138,88 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
 
   const RenderedContent = () => (
     <div 
-      className="prose prose-sm max-w-none p-4 h-full overflow-y-auto bg-white text-stone-800"
+      className={`prose prose-sm max-w-none p-4 h-full overflow-y-auto text-stone-800 ${readOnly ? 'bg-stone-50 cursor-not-allowed' : 'bg-white'}`}
       dangerouslySetInnerHTML={{ __html: marked.parse(value) as string }} 
     />
   );
 
   return (
-    <div className={`flex flex-col border border-stone-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-indigo-100 ${className}`}>
+    <div className={`flex flex-col border border-stone-200 rounded-xl overflow-hidden bg-white shadow-sm transition-all ${readOnly ? 'opacity-80' : 'focus-within:ring-2 focus-within:ring-indigo-100'} ${className}`}>
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 p-2 border-b border-stone-100 bg-stone-50 text-stone-600">
-        
-        {/* View Toggles */}
-        <div className="flex bg-white border border-stone-200 rounded-lg p-0.5 mr-2">
-            <button 
-                onClick={() => setViewMode('EDIT')} 
-                className={`p-1.5 rounded transition-colors ${viewMode === 'EDIT' ? 'bg-indigo-50 text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
-                title="Edit Mode"
-            >
-                <Edit2 size={14} />
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-1 p-2 border-b border-stone-100 bg-stone-50 text-stone-600">
+            
+            {/* View Toggles */}
+            <div className="flex bg-white border border-stone-200 rounded-lg p-0.5 mr-2">
+                <button 
+                    onClick={() => setViewMode('EDIT')} 
+                    className={`p-1.5 rounded transition-colors ${viewMode === 'EDIT' ? 'bg-indigo-50 text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
+                    title="Edit Mode"
+                >
+                    <Edit2 size={14} />
+                </button>
+                <button 
+                    onClick={() => setViewMode('SPLIT')} 
+                    className={`p-1.5 rounded transition-colors ${viewMode === 'SPLIT' ? 'bg-indigo-50 text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
+                    title="Split View"
+                >
+                    <SplitSquareHorizontal size={14} />
+                </button>
+                <button 
+                    onClick={() => setViewMode('PREVIEW')} 
+                    className={`p-1.5 rounded transition-colors ${viewMode === 'PREVIEW' ? 'bg-indigo-50 text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
+                    title="Preview Mode"
+                >
+                    <Eye size={14} />
+                </button>
+            </div>
+
+            <div className="w-px h-5 bg-stone-300 mx-1" />
+
+            {/* Formatting Tools */}
+            <button onClick={() => handleFormat('bold')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Bold (Ctrl+B)">
+            <Bold size={16} />
             </button>
-            <button 
-                onClick={() => setViewMode('SPLIT')} 
-                className={`p-1.5 rounded transition-colors ${viewMode === 'SPLIT' ? 'bg-indigo-50 text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
-                title="Split View"
-            >
-                <SplitSquareHorizontal size={14} />
+            <button onClick={() => handleFormat('italic')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Italic (Ctrl+I)">
+            <Italic size={16} />
             </button>
-            <button 
-                onClick={() => setViewMode('PREVIEW')} 
-                className={`p-1.5 rounded transition-colors ${viewMode === 'PREVIEW' ? 'bg-indigo-50 text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
-                title="Preview Mode"
-            >
-                <Eye size={14} />
+            
+            <div className="w-px h-5 bg-stone-300 mx-1" />
+            
+            <button onClick={() => handleFormat('h1')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Heading 1">
+            <Heading1 size={16} />
+            </button>
+            <button onClick={() => handleFormat('h2')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Heading 2">
+            <Heading2 size={16} />
+            </button>
+            <button onClick={() => handleFormat('h3')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Heading 3">
+            <Heading3 size={16} />
+            </button>
+            
+            <div className="w-px h-5 bg-stone-300 mx-1" />
+            
+            <button onClick={() => handleFormat('ul')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Bullet List">
+            <List size={16} />
+            </button>
+            <button onClick={() => handleFormat('ol')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Ordered List">
+            <ListOrdered size={16} />
+            </button>
+            <button onClick={() => handleFormat('quote')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Blockquote">
+            <Quote size={16} />
+            </button>
+            <button onClick={() => handleFormat('codeblock')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Code Block">
+            <Code size={16} />
+            </button>
+            <button onClick={() => handleFormat('hr')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Horizontal Rule">
+            <Minus size={16} />
             </button>
         </div>
-
-        <div className="w-px h-5 bg-stone-300 mx-1" />
-
-        {/* Formatting Tools */}
-        <button onClick={() => handleFormat('bold')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Bold (Ctrl+B)">
-          <Bold size={16} />
-        </button>
-        <button onClick={() => handleFormat('italic')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Italic (Ctrl+I)">
-          <Italic size={16} />
-        </button>
-        
-        <div className="w-px h-5 bg-stone-300 mx-1" />
-        
-        <button onClick={() => handleFormat('h1')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Heading 1">
-          <Heading1 size={16} />
-        </button>
-        <button onClick={() => handleFormat('h2')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Heading 2">
-          <Heading2 size={16} />
-        </button>
-        <button onClick={() => handleFormat('h3')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Heading 3">
-          <Heading3 size={16} />
-        </button>
-        
-        <div className="w-px h-5 bg-stone-300 mx-1" />
-        
-        <button onClick={() => handleFormat('ul')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Bullet List">
-          <List size={16} />
-        </button>
-        <button onClick={() => handleFormat('ol')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Ordered List">
-          <ListOrdered size={16} />
-        </button>
-        <button onClick={() => handleFormat('quote')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Blockquote">
-          <Quote size={16} />
-        </button>
-        <button onClick={() => handleFormat('codeblock')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Code Block">
-          <Code size={16} />
-        </button>
-        <button onClick={() => handleFormat('hr')} className="p-1.5 hover:bg-white hover:shadow-sm rounded transition-colors" title="Horizontal Rule">
-          <Minus size={16} />
-        </button>
-      </div>
+      )}
 
       {/* Editor Area */}
       <div className="flex-1 flex overflow-hidden min-h-[300px]">
           {/* Edit Pane */}
-          {(viewMode === 'EDIT' || viewMode === 'SPLIT') && (
+          {(!readOnly && (viewMode === 'EDIT' || viewMode === 'SPLIT')) && (
               <textarea
                 ref={textareaRef}
                 value={value}
@@ -220,9 +232,9 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
               />
           )}
 
-          {/* Preview Pane */}
-          {(viewMode === 'PREVIEW' || viewMode === 'SPLIT') && (
-              <div className={`${viewMode === 'SPLIT' ? 'w-1/2' : 'w-full'} bg-stone-50/30`}>
+          {/* Preview Pane - Shown if ReadOnly OR Preview Mode OR Split Mode */}
+          {(readOnly || viewMode === 'PREVIEW' || viewMode === 'SPLIT') && (
+              <div className={`${viewMode === 'SPLIT' && !readOnly ? 'w-1/2' : 'w-full'} bg-stone-50/30`}>
                   <RenderedContent />
               </div>
           )}

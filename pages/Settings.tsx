@@ -40,7 +40,7 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
     }, 1000);
   };
 
-  const handleThemeToggle = (mode: 'PLAYFUL' | 'CLINICAL' | 'FLAT') => {
+  const handleThemeToggle = (mode: 'PLAYFUL' | 'CLINICAL' | 'FLAT' | 'EDITORIAL' | 'FLUID') => {
       setSettings(prev => ({ ...prev, theme: mode }));
   };
 
@@ -93,7 +93,43 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
                   <Palette size={20} className="mr-2 text-secondary" /> Theme & Appearance
               </h3>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                  <button 
+                    onClick={() => handleThemeToggle('EDITORIAL')}
+                    className={`p-4 rounded-xl border-2 text-left transition-all relative overflow-hidden group
+                        ${settings.theme === 'EDITORIAL' ? 'border-[#3d7068] bg-[#f7f6f2] shadow-md' : 'border-stone-200 hover:border-stone-300'}
+                    `}
+                  >
+                      <div className="flex items-center mb-2">
+                          <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'EDITORIAL' ? 'bg-[#3d7068] border-[#3d7068]' : 'border-stone-300'}`}></span>
+                          <span className="font-bold text-stone-800 font-serif">Editorial</span>
+                      </div>
+                      <p className="text-[10px] text-stone-500 mb-3 font-mono">Sophisticated serif typography, muted greens.</p>
+                      <div className="flex gap-1">
+                          <div className="w-4 h-4 bg-[#f7f6f2] border border-[#e5e4de]"></div>
+                          <div className="w-4 h-4 bg-[#3d7068]"></div>
+                          <div className="w-4 h-4 bg-[#1c1c1c]"></div>
+                      </div>
+                  </button>
+
+                  <button 
+                    onClick={() => handleThemeToggle('FLUID')}
+                    className={`p-4 rounded-xl border-2 text-left transition-all relative overflow-hidden group
+                        ${settings.theme === 'FLUID' ? 'border-[#FDE047] bg-[#0A0A0A] shadow-md ring-2 ring-[#FDE047]/20' : 'border-stone-200 hover:border-stone-300'}
+                    `}
+                  >
+                      <div className="flex items-center mb-2">
+                          <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'FLUID' ? 'bg-[#FDE047] border-[#FDE047]' : 'border-stone-300'}`}></span>
+                          <span className={`font-bold ${settings.theme === 'FLUID' ? 'text-white' : 'text-stone-800'}`}>Fluid Dark</span>
+                      </div>
+                      <p className={`text-[10px] mb-3 ${settings.theme === 'FLUID' ? 'text-stone-400' : 'text-stone-500'}`}>Hyper-saturated yellow on deep onyx void.</p>
+                      <div className="flex gap-1">
+                          <div className="w-4 h-4 bg-[#0A0A0A] border border-[#333]"></div>
+                          <div className="w-4 h-4 bg-[#FDE047]"></div>
+                          <div className="w-4 h-4 bg-white/20 backdrop-blur"></div>
+                      </div>
+                  </button>
+
                   <button 
                     onClick={() => handleThemeToggle('PLAYFUL')}
                     className={`p-4 rounded-xl border-2 text-left transition-all relative overflow-hidden group
@@ -102,15 +138,13 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                   >
                       <div className="flex items-center mb-2">
                           <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'PLAYFUL' ? 'bg-stone-900 border-stone-900' : 'border-stone-300'}`}></span>
-                          <span className="font-bold text-stone-800">Playful Geometric</span>
+                          <span className="font-bold text-stone-800">Geometric</span>
                       </div>
-                      <p className="text-xs text-stone-500 mb-3">High contrast, tactile buttons, and energetic patterns. Optimized for engagement.</p>
-                      
-                      {/* Mini Preview */}
-                      <div className="flex gap-2">
-                          <div className="w-8 h-8 rounded-full bg-secondary border-2 border-stone-800 shadow-[2px_2px_0px_0px_#1E293B]"></div>
-                          <div className="w-8 h-8 rounded-full bg-tertiary border-2 border-stone-800 shadow-[2px_2px_0px_0px_#1E293B]"></div>
-                          <div className="w-8 h-8 rounded-full bg-quaternary border-2 border-stone-800 shadow-[2px_2px_0px_0px_#1E293B]"></div>
+                      <p className="text-[10px] text-stone-500 mb-3">High contrast, tactile buttons, energetic.</p>
+                      <div className="flex gap-1">
+                          <div className="w-4 h-4 rounded-full bg-secondary border border-stone-800"></div>
+                          <div className="w-4 h-4 rounded-full bg-tertiary border border-stone-800"></div>
+                          <div className="w-4 h-4 rounded-full bg-quaternary border border-stone-800"></div>
                       </div>
                   </button>
 
@@ -122,15 +156,13 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                   >
                       <div className="flex items-center mb-2">
                           <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'CLINICAL' ? 'bg-indigo-600 border-indigo-600' : 'border-stone-300'}`}></span>
-                          <span className="font-bold text-stone-800">Clinical Professional</span>
+                          <span className="font-bold text-stone-800">Clinical Pro</span>
                       </div>
-                      <p className="text-xs text-stone-500 mb-3">Clean lines, soft shadows, and neutral tones. Optimized for density and focus.</p>
-                      
-                      {/* Mini Preview */}
-                      <div className="flex gap-2">
-                          <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 shadow-sm"></div>
-                          <div className="w-8 h-8 rounded-lg bg-indigo-500 border border-indigo-600 shadow-sm"></div>
-                          <div className="w-8 h-8 rounded-lg bg-stone-100 border border-stone-200 shadow-sm"></div>
+                      <p className="text-[10px] text-stone-500 mb-3">Clean lines, soft shadows, neutral tones.</p>
+                      <div className="flex gap-1">
+                          <div className="w-4 h-4 rounded bg-white border border-stone-200"></div>
+                          <div className="w-4 h-4 rounded bg-indigo-500"></div>
+                          <div className="w-4 h-4 rounded bg-stone-100"></div>
                       </div>
                   </button>
 
@@ -144,13 +176,11 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                           <span className={`w-4 h-4 rounded-full border mr-2 ${settings.theme === 'FLAT' ? 'bg-blue-500 border-blue-500' : 'border-stone-300'}`}></span>
                           <span className="font-bold text-stone-800">Modern Flat</span>
                       </div>
-                      <p className="text-xs text-stone-500 mb-3">Bold colors, zero depth, and crisp typography. Optimized for clarity and speed.</p>
-                      
-                      {/* Mini Preview */}
-                      <div className="flex gap-2">
-                          <div className="w-8 h-8 rounded bg-blue-500"></div>
-                          <div className="w-8 h-8 rounded bg-emerald-500"></div>
-                          <div className="w-8 h-8 rounded bg-amber-500"></div>
+                      <p className="text-[10px] text-stone-500 mb-3">Bold colors, zero depth, crisp type.</p>
+                      <div className="flex gap-1">
+                          <div className="w-4 h-4 rounded bg-blue-500"></div>
+                          <div className="w-4 h-4 rounded bg-emerald-500"></div>
+                          <div className="w-4 h-4 rounded bg-amber-500"></div>
                       </div>
                   </button>
               </div>

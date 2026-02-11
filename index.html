@@ -10,6 +10,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <!-- Editorial Theme Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Space+Grotesk:wght@300;400;500;600&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Fluid Theme Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -19,11 +23,12 @@
             fontFamily: {
               sans: ['var(--font-body)', 'system-ui', 'sans-serif'],
               heading: ['var(--font-heading)', 'system-ui', 'sans-serif'],
+              mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
             },
             colors: {
               background: 'var(--bg-app)', 
               foreground: '#1E293B', 
-              accent: '#8B5CF6',
+              accent: 'var(--color-primary, #8B5CF6)',
               
               stone: {
                 50: '#F8FAFC',
@@ -67,6 +72,7 @@
             },
             transitionTimingFunction: {
               'bouncy': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+              'editorial': 'cubic-bezier(0.16, 1, 0.3, 1)',
             },
             animation: {
               'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
@@ -98,12 +104,13 @@
       /* --- THEME VARIABLES --- */
       
       /* DEFAULT: CLINICAL / PROFESSIONAL */
-      /* This is the baseline. All playful markup in JSX is neutralized here. */
       :root {
         --font-heading: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         --font-body: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
         --bg-app: #F9FAFB; /* Gray 50 */
         --bg-pattern: none;
+        --color-primary: #8B5CF6;
 
         /* Soft Diffuse Shadows */
         --shadow-pop: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
@@ -111,7 +118,7 @@
         --shadow-pop-active: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
         --shadow-pop-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
         
-        --ease-bouncy: cubic-bezier(0.4, 0, 0.2, 1); /* Standard Ease */
+        --ease-bouncy: cubic-bezier(0.4, 0, 0.2, 1);
       }
 
       /* Base Body Styles */
@@ -128,23 +135,14 @@
         font-family: var(--font-heading);
       }
 
-      /* --- CLINICAL BASE STYLES (Neutralize Playful Markup) --- */
-      
-      /* Force thin borders even if border-2/border-3 is used in JSX */
+      /* --- CLINICAL BASE STYLES --- */
       .border-2, .border-3 { border-width: 1px !important; }
-      
-      /* Soften harsh dark borders */
       .border-stone-900, .border-stone-800, .border-indigo-900 { border-color: #E2E8F0 !important; }
-      
-      /* Standardize radius */
       .rounded-2xl, .rounded-3xl, .rounded-blob { border-radius: 0.75rem !important; }
-
-      /* Hide decorative playful elements by default */
       svg.absolute.text-secondary { display: none; }
       .absolute.rounded-full.opacity-20, .absolute.rounded-bl-full { display: none !important; }
       .icon-wiggle { animation: none !important; }
 
-      /* Professional Button & Card Reset */
       .btn-candy {
         transition: all 0.2s var(--ease-bouncy);
         box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05);
@@ -171,7 +169,7 @@
         box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
       }
 
-      /* Scrollbar Styling (Standard) */
+      /* Scrollbar Styling */
       ::-webkit-scrollbar { width: 8px; height: 8px; }
       ::-webkit-scrollbar-track { background: transparent; }
       ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 99px; }
@@ -179,9 +177,157 @@
       .no-scrollbar::-webkit-scrollbar { display: none; }
       .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
       
-      /* Markdown/Prose Overrides */
       .prose h1 { font-family: var(--font-heading); font-weight: 800; color: #1E293B; }
       .prose strong { color: #1E293B; }
+
+
+      /* --- THEME: EDITORIAL (New) --- */
+      [data-theme="EDITORIAL"] {
+        --font-heading: 'Playfair Display', serif;
+        --font-body: 'Space Grotesk', sans-serif;
+        --font-mono: 'Space Mono', monospace;
+        --bg-app: #f7f6f2;
+        --color-primary: #3d7068;
+        --shadow-pop: none;
+        --shadow-pop-hover: none;
+        --shadow-pop-active: none;
+        --shadow-pop-sm: none;
+        --ease-bouncy: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      [data-theme="EDITORIAL"] body {
+        color: #1c1c1c;
+      }
+
+      /* Editorial Background Grid */
+      [data-theme="EDITORIAL"] body::before {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; width: 100%; height: 100%;
+        background-image: 
+          linear-gradient(#e5e4de 1px, transparent 1px),
+          linear-gradient(90deg, #e5e4de 1px, transparent 1px);
+        background-size: 40px 40px;
+        mask-image: radial-gradient(circle at center, black 40%, transparent 100%);
+        -webkit-mask-image: radial-gradient(circle at center, black 40%, transparent 100%);
+        pointer-events: none;
+        z-index: -2;
+      }
+
+      /* Editorial Vertical Guides (25%, 50%, 75%) */
+      [data-theme="EDITORIAL"] body::after {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; width: 100%; height: 100%;
+        background: 
+          linear-gradient(90deg, 
+            transparent 25%, #e5e4de 25%, #e5e4de calc(25% + 1px), 
+            transparent calc(25% + 1px), transparent 50%, #e5e4de 50%, #e5e4de calc(50% + 1px),
+            transparent calc(50% + 1px), transparent 75%, #e5e4de 75%, #e5e4de calc(75% + 1px),
+            transparent calc(75% + 1px)
+          );
+        pointer-events: none;
+        z-index: -2;
+      }
+
+      /* Editorial Typography Overrides */
+      [data-theme="EDITORIAL"] .text-xs, 
+      [data-theme="EDITORIAL"] button, 
+      [data-theme="EDITORIAL"] label,
+      [data-theme="EDITORIAL"] .uppercase {
+        font-family: var(--font-mono) !important;
+        letter-spacing: 0.05em;
+      }
+      
+      [data-theme="EDITORIAL"] h1, 
+      [data-theme="EDITORIAL"] h2, 
+      [data-theme="EDITORIAL"] h3 {
+        font-weight: 400 !important; /* Playfair looks best at lighter weights */
+        letter-spacing: -0.02em;
+      }
+
+      /* Editorial Components */
+      [data-theme="EDITORIAL"] .btn-candy {
+        border-radius: 2px !important;
+        background-color: var(--color-primary) !important;
+        color: white !important;
+        box-shadow: none !important;
+        font-family: var(--font-mono);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        transition: letter-spacing 0.3s var(--ease-bouncy);
+        border: 1px solid var(--color-primary) !important;
+      }
+      [data-theme="EDITORIAL"] .btn-candy:hover {
+        transform: none !important;
+        letter-spacing: 0.2em;
+        background-color: #335c55 !important; /* Darker green */
+      }
+
+      /* Secondary Buttons (often white/bordered in app) */
+      [data-theme="EDITORIAL"] button.bg-white,
+      [data-theme="EDITORIAL"] button.border {
+        border-radius: 2px !important;
+        font-family: var(--font-mono) !important;
+        border: 1px solid #e5e4de !important;
+        box-shadow: none !important;
+      }
+      [data-theme="EDITORIAL"] button.bg-white:hover {
+        background-color: #fff !important;
+        border-color: #1c1c1c !important;
+      }
+
+      [data-theme="EDITORIAL"] .card-sticker,
+      [data-theme="EDITORIAL"] .bg-white.rounded-2xl,
+      [data-theme="EDITORIAL"] .bg-white.rounded-xl {
+        border-radius: 2px !important;
+        border: 1px solid #e5e4de !important;
+        box-shadow: none !important;
+        background-color: #ffffff; /* Explicit white for cards */
+      }
+      [data-theme="EDITORIAL"] .card-sticker:hover {
+        transform: none !important;
+        border-color: #1c1c1c !important;
+      }
+
+      /* Inputs */
+      [data-theme="EDITORIAL"] input, 
+      [data-theme="EDITORIAL"] select, 
+      [data-theme="EDITORIAL"] textarea {
+        border-radius: 0 !important;
+        border: none !important;
+        border-bottom: 1px solid #e5e4de !important;
+        background-color: transparent !important;
+        font-family: var(--font-mono);
+        padding-left: 0 !important; /* Remove padding for clean look */
+        box-shadow: none !important;
+      }
+      
+      /* FIX: Restore padding for inputs/selects with icons (pl-*) in Editorial theme to prevent overlapping */
+      [data-theme="EDITORIAL"] input.pl-10, [data-theme="EDITORIAL"] select.pl-10 { padding-left: 2.5rem !important; }
+      [data-theme="EDITORIAL"] input.pl-9, [data-theme="EDITORIAL"] select.pl-9 { padding-left: 2.25rem !important; }
+      [data-theme="EDITORIAL"] input.pl-8, [data-theme="EDITORIAL"] select.pl-8 { padding-left: 2rem !important; }
+
+      [data-theme="EDITORIAL"] input:focus, 
+      [data-theme="EDITORIAL"] select:focus,
+      [data-theme="EDITORIAL"] textarea:focus {
+        border-bottom-color: var(--color-primary) !important;
+        ring: none !important;
+        outline: none !important;
+      }
+
+      /* Navigation */
+      [data-theme="EDITORIAL"] nav {
+        border-right: 1px solid #e5e4de !important;
+        background-color: rgba(247, 246, 242, 0.9) !important; /* Semi-transparent base color */
+        backdrop-filter: blur(10px);
+      }
+      [data-theme="EDITORIAL"] nav button {
+        border-radius: 2px !important;
+      }
+      [data-theme="EDITORIAL"] nav .bg-accent {
+        background-color: var(--color-primary) !important;
+      }
 
 
       /* --- THEME: PLAYFUL GEOMETRIC (Opt-In) --- */
@@ -274,7 +420,6 @@
         background-color: #3B82F6; /* Primary Blue Override if not bg-stone-900 */
         color: white;
       }
-      /* Specific fix for stone-900 buttons in Flat mode to be Blue */
       [data-theme="FLAT"] .bg-stone-900.btn-candy {
         background-color: #3B82F6 !important;
       }
@@ -313,6 +458,118 @@
         border-color: #3B82F6 !important;
         outline: none !important;
       }
+
+      /* --- THEME: HYPER-SATURATED FLUID (New) --- */
+      [data-theme="FLUID"] {
+        --font-heading: 'Inter', sans-serif;
+        --font-body: 'Inter', sans-serif;
+        --font-mono: 'Space Mono', monospace;
+        --bg-app: #0A0A0A; /* Deep Onyx */
+        --color-primary: #FDE047; /* Cyber Yellow */
+        
+        --shadow-pop: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        --shadow-pop-hover: 0 35px 60px -15px rgba(0, 0, 0, 0.6);
+        --shadow-pop-active: 0 10px 20px -10px rgba(0, 0, 0, 0.5);
+        --shadow-pop-sm: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        
+        --ease-bouncy: cubic-bezier(0.22, 1, 0.36, 1); /* Liquid Ease */
+      }
+
+      [data-theme="FLUID"] body {
+        color: #FFFFFF;
+        background-image: none;
+      }
+
+      /* Fluid Typography */
+      [data-theme="FLUID"] h1 {
+        font-weight: 900 !important;
+        letter-spacing: -0.04em !important;
+        line-height: 0.9 !important;
+      }
+      [data-theme="FLUID"] h2, [data-theme="FLUID"] h3 {
+        font-weight: 800 !important;
+        letter-spacing: -0.02em !important;
+      }
+
+      /* Liquid Shapes */
+      [data-theme="FLUID"] .rounded-2xl { border-radius: 32px !important; }
+      [data-theme="FLUID"] .rounded-xl { border-radius: 24px !important; }
+      [data-theme="FLUID"] button, [data-theme="FLUID"] .rounded-lg { border-radius: 9999px !important; }
+      [data-theme="FLUID"] input, [data-theme="FLUID"] select, [data-theme="FLUID"] textarea { border-radius: 24px !important; }
+
+      /* Glassmorphism Cards */
+      [data-theme="FLUID"] .bg-white,
+      [data-theme="FLUID"] .card-sticker {
+        background-color: rgba(255, 255, 255, 0.03) !important;
+        backdrop-filter: blur(20px) !important;
+        -webkit-backdrop-filter: blur(20px) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        color: #FFFFFF !important;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;
+      }
+      [data-theme="FLUID"] .bg-white:hover {
+        border-color: rgba(255, 255, 255, 0.2) !important;
+      }
+
+      /* Text overrides for Dark Mode */
+      [data-theme="FLUID"] .text-stone-900, 
+      [data-theme="FLUID"] .text-stone-800,
+      [data-theme="FLUID"] .text-stone-700 { color: #FFFFFF !important; }
+      [data-theme="FLUID"] .text-stone-600,
+      [data-theme="FLUID"] .text-stone-500 { color: #A3A3A3 !important; } /* Gray-400 */
+      [data-theme="FLUID"] .text-stone-400 { color: #6B7280 !important; }
+
+      /* Background overrides */
+      [data-theme="FLUID"] .bg-stone-50 { background-color: #000000 !important; border-color: #333 !important; } /* Deep Void */
+      [data-theme="FLUID"] .bg-stone-100 { background-color: #171717 !important; border-color: #262626 !important; } /* Charcoal */
+      [data-theme="FLUID"] .bg-stone-200 { background-color: #262626 !important; border-color: #333 !important; }
+      [data-theme="FLUID"] .border-stone-200, [data-theme="FLUID"] .border-stone-100 { border-color: rgba(255, 255, 255, 0.1) !important; }
+
+      /* Primary Action Buttons */
+      [data-theme="FLUID"] .bg-stone-900, [data-theme="FLUID"] .btn-candy {
+        background-color: var(--color-primary) !important;
+        color: #000000 !important;
+        box-shadow: 0 0 15px rgba(253, 224, 71, 0.3) !important;
+        font-weight: 800 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        border: none !important;
+        transform: none !important;
+      }
+      [data-theme="FLUID"] .bg-stone-900:hover, [data-theme="FLUID"] .btn-candy:hover {
+        background-color: #FEF08A !important; /* Lighter Yellow */
+        transform: scale(1.05) !important;
+      }
+
+      /* Accent Colors Adaptation */
+      [data-theme="FLUID"] .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.2) !important; color: #a5b4fc !important; border-color: rgba(99, 102, 241, 0.3) !important; }
+      [data-theme="FLUID"] .text-indigo-600, [data-theme="FLUID"] .text-indigo-700 { color: #818cf8 !important; }
+
+      [data-theme="FLUID"] .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.2) !important; color: #6ee7b7 !important; border-color: rgba(16, 185, 129, 0.3) !important; }
+      [data-theme="FLUID"] .text-emerald-600, [data-theme="FLUID"] .text-emerald-700 { color: #34d399 !important; }
+
+      [data-theme="FLUID"] .bg-amber-50 { background-color: rgba(245, 158, 11, 0.2) !important; color: #fcd34d !important; border-color: rgba(245, 158, 11, 0.3) !important; }
+      [data-theme="FLUID"] .text-amber-600, [data-theme="FLUID"] .text-amber-700, [data-theme="FLUID"] .text-amber-800 { color: #fbbf24 !important; }
+
+      /* Inputs in Fluid Mode */
+      [data-theme="FLUID"] input, [data-theme="FLUID"] select, [data-theme="FLUID"] textarea {
+        background-color: rgba(255, 255, 255, 0.05) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        color: white !important;
+      }
+      [data-theme="FLUID"] input:focus, [data-theme="FLUID"] select:focus, [data-theme="FLUID"] textarea:focus {
+        border-color: var(--color-primary) !important;
+        background-color: rgba(255, 255, 255, 0.1) !important;
+      }
+
+      /* Navigation Override */
+      [data-theme="FLUID"] nav {
+        background-color: #0A0A0A !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+      }
+      [data-theme="FLUID"] nav button.bg-transparent:hover {
+        background-color: rgba(255, 255, 255, 0.1) !important;
+      }
     </style>
   <script type="importmap">
 {
@@ -324,7 +581,8 @@
     "react": "https://aistudiocdn.com/react@^19.2.1",
     "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.1/",
     "marked": "https://aistudiocdn.com/marked@^15.0.6",
-    "luxon": "https://aistudiocdn.com/luxon@^3.4.4"
+    "luxon": "https://aistudiocdn.com/luxon@^3.4.4",
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@^2.93.3"
   }
 }
 </script>

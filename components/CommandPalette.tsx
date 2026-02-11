@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Command, Users, Calendar, Briefcase, ChevronRight, PlayCircle, PlusCircle } from 'lucide-react';
 import { Client, Staff } from '../types';
@@ -39,7 +40,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
       // Navigation
       { type: 'NAV', id: 'dashboard', label: 'Go to Dashboard', icon: Command, category: 'Pages' },
       { type: 'NAV', id: 'schedule', label: 'Go to Schedule', icon: Calendar, category: 'Pages' },
-      { type: 'NAV', id: 'reports', label: 'Go to Reports', icon: Command, category: 'Pages' },
+      { type: 'NAV', id: 'insights', label: 'Go to Reports & Insights', icon: Command, category: 'Pages' },
       { type: 'NAV', id: 'supervision', label: 'Go to Supervision Hub', icon: Users, category: 'Pages' },
       
       // Actions
@@ -90,7 +91,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     } else if (item.type === 'CLIENT') {
       onNavigate('clients', item.id);
     } else if (item.type === 'STAFF') {
-      onNavigate('team', item.id); // Or supervision
+      onNavigate('staff', item.id);
     } else if (item.type === 'ACTION') {
       onAction(item.id);
     }

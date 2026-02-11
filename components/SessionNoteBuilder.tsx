@@ -2,7 +2,7 @@
 import React, { useState, useRef } from 'react';
 import { 
   Wand2, BrainCircuit, Activity, LayoutTemplate, 
-  CheckCircle2, AlertCircle, ArrowRight, MousePointerClick, Info, PanelRightOpen, PanelRightClose, ShieldCheck 
+  CheckCircle2, AlertCircle, ArrowRight, MousePointerClick, Info, PanelRightOpen, PanelRightClose, ShieldCheck, Lock 
 } from 'lucide-react';
 import { Session, TrialResponse } from '../types';
 import RichTextEditor, { RichTextEditorHandle } from './RichTextEditor';
@@ -14,6 +14,7 @@ interface SessionNoteBuilderProps {
   onChange: (val: string) => void;
   onGenerateAI: () => void;
   isGenerating: boolean;
+  readOnly?: boolean;
 }
 
 // --- TEMPLATES DEFINITION ---
@@ -80,7 +81,8 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
   noteValue, 
   onChange, 
   onGenerateAI, 
-  isGenerating 
+  isGenerating,
+  readOnly = false
 }) => {
   const editorRef = useRef<RichTextEditorHandle>(null);
   const [activeTab, setActiveTab] = useState<'DATA' | 'TEMPLATES' | 'COMPLIANCE'>('COMPLIANCE');
@@ -93,6 +95,7 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
           case 'DATE': return new Date(session.startTime).toLocaleDateString();
           case 'TIME_RANGE': return `${new Date(session.startTime).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} - ${new Date(new Date(session.startTime).getTime() + session.durationMinutes*60000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`;
           case 'DURATION': return session.durationMinutes.toString();
+          case 'PAUSE_DURATION': return (session.pauseDurationMinutes || 0).toString();
           case 'CLIENT_NAME': return session.clientName;
           case 'CLIENT_FIRST_NAME': return session.clientName.split(' ')[0];
           case 'STAFF_NAME': return 'Staff Member'; // In real app, pull from session.staffName
@@ -148,12 +151,13 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
 
   // --- HANDLERS ---
   const handleInsert = (text: string) => {
-    if (editorRef.current) {
+    if (editorRef.current && !readOnly) {
       editorRef.current.insertAtCursor(text);
     }
   };
 
   const handleApplyTemplate = (templateContent: string) => {
+    if (readOnly) return;
     // Immediate application for real-time responsiveness
     const processed = processTemplate(templateContent);
     onChange(processed);
@@ -161,7 +165,13 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-full">
+    <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-full relative">
+        {readOnly && (
+            <div className="bg-emerald-50 border-b border-emerald-100 px-4 py-2 flex items-center justify-center text-emerald-800 text-xs font-bold uppercase tracking-wider">
+                <Lock size={12} className="mr-2" /> Record Locked • View Only
+            </div>
+        )}
+
         {/* Top Bar */}
         <div className="px-4 py-3 border-b border-stone-100 bg-stone-50 flex justify-between items-center">
             <div className="flex items-center space-x-2">
@@ -172,22 +182,27 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
                <span className="text-[10px] font-bold text-stone-400 uppercase">
                   {noteValue.length} chars
                </span>
-               <button 
-                  onClick={onGenerateAI}
-                  disabled={isGenerating}
-                  className="flex items-center px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold shadow hover:bg-indigo-700 transition-colors disabled:opacity-50 mr-2"
-                  title="Generate a draft note using AI"
-               >
-                  {isGenerating ? <Activity size={14} className="animate-spin mr-1"/> : <Wand2 size={14} className="mr-1"/>}
-                  AI Draft
-               </button>
-               <button
-                  onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                  className={`p-1.5 rounded-lg border transition-colors ${isSidebarOpen ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-stone-200 text-stone-500'}`}
-                  title={isSidebarOpen ? "Hide Tools" : "Show Smart Tools"}
-               >
-                   {isSidebarOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
-               </button>
+               
+               {!readOnly && (
+                   <>
+                       <button 
+                          onClick={onGenerateAI}
+                          disabled={isGenerating}
+                          className="flex items-center px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold shadow hover:bg-indigo-700 transition-colors disabled:opacity-50 mr-2"
+                          title="Generate a draft note using AI"
+                       >
+                          {isGenerating ? <Activity size={14} className="animate-spin mr-1"/> : <Wand2 size={14} className="mr-1"/>}
+                          AI Draft
+                       </button>
+                       <button
+                          onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                          className={`p-1.5 rounded-lg border transition-colors ${isSidebarOpen ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-stone-200 text-stone-500'}`}
+                          title={isSidebarOpen ? "Hide Tools" : "Show Smart Tools"}
+                       >
+                           {isSidebarOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+                       </button>
+                   </>
+               )}
             </div>
         </div>
 
@@ -198,13 +213,14 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
                     ref={editorRef}
                     value={noteValue} 
                     onChange={onChange}
-                    placeholder="Start typing or select a template..."
+                    placeholder={readOnly ? "No notes recorded." : "Start typing or select a template..."}
                     className="flex-1 border-none rounded-none shadow-none"
+                    readOnly={readOnly}
                 />
             </div>
 
             {/* Right Rail: Clinical Toolbox */}
-            {isSidebarOpen && (
+            {isSidebarOpen && !readOnly && (
                 <div className="w-80 bg-stone-50 border-l border-stone-200 flex flex-col animate-in slide-in-from-right duration-200">
                     {/* Rail Tabs */}
                     <div className="flex border-b border-stone-200">
@@ -277,6 +293,7 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
                                         <div className="grid grid-cols-2 gap-2">
                                             <button onClick={() => handleInsert(getSmartData('DATE'))} className="p-2 bg-stone-50 rounded-lg text-xs hover:bg-stone-100 text-center text-stone-600">Date</button>
                                             <button onClick={() => handleInsert(getSmartData('DURATION') + ' min')} className="p-2 bg-stone-50 rounded-lg text-xs hover:bg-stone-100 text-center text-stone-600">Duration</button>
+                                            <button onClick={() => handleInsert(getSmartData('PAUSE_DURATION') + ' min')} className="p-2 bg-stone-50 rounded-lg text-xs hover:bg-stone-100 text-center text-stone-600">Pause Duration</button>
                                         </div>
                                     </div>
                                 </div>

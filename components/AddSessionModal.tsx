@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Clock, AlertTriangle, Battery, BatteryWarning, ShieldCheck, UserCheck, Calendar, Repeat, CheckCircle, Trash2, ArrowRight, SkipForward, AlertOctagon, Briefcase, ChevronRight, ChevronLeft, User, List, Tag, ShieldAlert, Globe } from 'lucide-react';
+import { X, Clock, AlertTriangle, Battery, BatteryWarning, ShieldCheck, UserCheck, Calendar, Repeat, CheckCircle, Trash2, ArrowRight, SkipForward, AlertOctagon, Briefcase, ChevronRight, ChevronLeft, User, List, Tag, ShieldAlert, Globe, MapPin, Plus, Link } from 'lucide-react';
 import { Client, Session, Authorization, Staff, Unavailability, Payer, Program, BehaviorType, Office } from '../types';
 import { toUTC, generateRecurringSessions, toWallTime, SYSTEM_TIMEZONE } from '../services/dateUtils';
 
@@ -19,6 +19,7 @@ interface AddSessionModalProps {
   payers?: Payer[]; 
   programs?: Program[];
   offices?: Office[]; 
+  onUpdateStaff?: (staff: Staff) => void;
 }
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -41,7 +42,7 @@ const MODIFIERS = [
     { code: 'XP', label: 'Separate Practitioner' },
 ];
 
-const AddSessionModal: React.FC<AddSessionModalProps> = ({ 
+export const AddSessionModal: React.FC<AddSessionModalProps> = ({ 
   isOpen, 
   onClose, 
   onSave, 
@@ -55,7 +56,8 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   prefillData,
   payers = [],
   programs = [],
-  offices = []
+  offices = [],
+  onUpdateStaff
 }) => {
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [conflictMode, setConflictMode] = useState(false);
@@ -67,7 +69,7 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // Form State
   const [clientId, setClientId] = useState('');
   const [staffId, setStaffId] = useState('');
-  const [serviceCode, setServiceCode] = useState('97153');
+  const [serviceCode, setServiceCode] = useState('');
   const [selectedModifiers, setSelectedModifiers] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -93,6 +95,8 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [conflictMessage, setConflictMessage] = useState('');
   const [clientConflictStatus, setClientConflictStatus] = useState<'OK' | 'ERROR'>('OK');
   const [clientConflictMessage, setClientConflictMessage] = useState('');
+  const [scopeStatus, setScopeStatus] = useState<'OK' | 'WARNING'>('OK');
+  const [scopeMessage, setScopeMessage] = useState('');
   
   const [payerStatus, setPayerStatus] = useState<'OK' | 'ERROR'>('OK');
   const [payerMessage, setPayerMessage] = useState('');
@@ -108,20 +112,35 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
       return SYSTEM_TIMEZONE;
   }, [clientId, clients, offices]);
 
-  // Filtered Lists
-  const filteredClients = clients.filter(c => {
-      if (!staffId) return true;
-      const selectedStaff = staffList.find(s => s.id === staffId);
-      if (!selectedStaff || !selectedStaff.officeUnits) return true; 
-      return c.officeIds.some(oid => selectedStaff.officeUnits?.includes(oid));
-  });
+  // COMPUTED: Filter Service Codes based on Client Auth
+  const filteredServiceCodes = useMemo(() => {
+      // STRICT FILTERING: Return nothing if no client is selected
+      if (!clientId) return [];
+      
+      // Get list of authorized codes for this client
+      const authorizedCodes = authorizations
+        .filter(a => a.clientId === clientId && (a.status === 'ACTIVE' || a.status === 'WARNING'))
+        .map(a => a.serviceCode);
+        
+      return SERVICE_CODES.filter(sc => authorizedCodes.includes(sc.code));
+  }, [clientId, authorizations]);
 
-  const filteredStaff = staffList.filter(s => {
-      if (!clientId) return true;
-      const selectedClient = clients.find(c => c.id === clientId);
-      if (!selectedClient || !selectedClient.officeIds) return true;
-      return s.officeUnits?.some(oid => selectedClient.officeIds.includes(oid));
-  });
+  // EFFECT: Reset serviceCode if not in filtered list
+  useEffect(() => {
+      if (clientId && filteredServiceCodes.length > 0) {
+          // If current selection is invalid for new client, select first available
+          const isValid = filteredServiceCodes.some(sc => sc.code === serviceCode);
+          if (!isValid) {
+              setServiceCode(filteredServiceCodes[0].code);
+          }
+      } else {
+          // If no client or no auths, clear code
+          setServiceCode('');
+      }
+  }, [clientId, filteredServiceCodes]);
+
+  const availableClients = clients;
+  const availableStaff = staffList;
 
   // Reset/Init form
   useEffect(() => {
@@ -139,8 +158,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
       setRecurrenceEndDate(nextMonth.toISOString().split('T')[0]);
 
       if (initialData) {
-        // EDIT MODE: Convert stored UTC back to Wall Time for the input fields
-        // We use the derived timezone to ensure they see "9:00 AM" if it was booked as 9 AM in that zone
         const initClient = clients.find(c => c.id === initialData.clientId);
         const initOffice = initClient?.officeIds[0] ? offices.find(o => o.id === initClient.officeIds[0]) : null;
         const initZone = initOffice ? initOffice.timezone : SYSTEM_TIMEZONE;
@@ -154,7 +171,7 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         setDuration(initialData.durationMinutes);
         setRecurrence('NONE');
         setEditScope('SINGLE'); 
-        setServiceCode(initialData.serviceCode || '97153');
+        setServiceCode(initialData.serviceCode || '');
         setSelectedModifiers(initialData.modifiers || []);
       } else if (prefillData) {
         setClientId(prefillData.clientId || '');
@@ -165,7 +182,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
              setStartDate(wallTime.date || '');
              setStartTime(wallTime.time || '');
         } else {
-            // Default next hour
             const now = new Date();
             now.setDate(now.getDate() + 1);
             setStartDate(now.toISOString().split('T')[0]);
@@ -174,7 +190,7 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         
         setDuration(prefillData.durationMinutes || 60);
         setRecurrence('NONE');
-        setServiceCode('97153');
+        // Do not pre-set serviceCode here, let the Effect handle it based on auth
         setSelectedModifiers([]);
       } else {
         setClientId('');
@@ -184,7 +200,7 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         setStartTime('09:00');
         setDuration(60);
         setRecurrence('NONE');
-        setServiceCode('97153');
+        setServiceCode('');
         setSelectedModifiers([]);
       }
     }
@@ -193,12 +209,27 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // Real-Time Validation
   useEffect(() => {
     // 1. Context Validations (Step 1)
-    if (clientId && staffId && serviceCode) {
-        // Payer Contract Validation
+    if (clientId && staffId) {
+        // Scope / Office Match
         const client = clients.find(c => c.id === clientId);
-        const payer = payers.find(p => p.name === client?.payerName);
+        const staff = staffList.find(s => s.id === staffId);
         
-        if (payer) {
+        if (client && staff) {
+            const isAssigned = staff.assignedClientIds?.includes(clientId);
+            const hasOfficeOverlap = staff.officeUnits?.some(oid => client.officeIds.includes(oid));
+            
+            if (isAssigned || hasOfficeOverlap || (client.officeIds.length === 0)) {
+                setScopeStatus('OK');
+                setScopeMessage('');
+            } else {
+                setScopeStatus('WARNING');
+                setScopeMessage(`Location mismatch: ${staff.name} is not assigned to ${client.name}.`);
+            }
+        }
+
+        // Payer Contract Validation
+        const payer = payers.find(p => p.name === client?.payerName);
+        if (payer && serviceCode) {
             const allowedRate = payer.rates.find(r => r.code === serviceCode);
             if (!allowedRate) {
                 setPayerStatus('ERROR');
@@ -213,8 +244,9 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         }
 
         // Auth
-        const auth = authorizations.find(a => a.clientId === clientId && a.serviceCode === serviceCode);
+        const auth = authorizations.find(a => a.clientId === clientId && a.serviceCode === serviceCode && a.status !== 'EXPIRED' && a.status !== 'EXHAUSTED');
         if (!auth) {
+            // Note: with strict filtering this branch should rarely be hit unless data is stale
             setAuthStatus('WARNING');
             setAuthMessage(`No active authorization found for ${serviceCode}.`);
         } else {
@@ -232,16 +264,16 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         }
 
         // Credentials Logic
-        const staff = staffList.find(s => s.id === staffId);
+        const staffDef = staffList.find(s => s.id === staffId);
         const serviceDef = SERVICE_CODES.find(s => s.code === serviceCode);
         
         let validCreds = true;
         let credErrorMsg = '';
 
-        if (staff && serviceDef) {
-            if (!serviceDef.allowedRoles.includes(staff.role)) {
+        if (staffDef && serviceDef) {
+            if (!serviceDef.allowedRoles.includes(staffDef.role)) {
                 validCreds = false;
-                credErrorMsg = `Role mismatch: ${staff.role} cannot bill ${serviceCode}.`;
+                credErrorMsg = `Role mismatch: ${staffDef.role} cannot bill ${serviceCode}.`;
             }
         }
 
@@ -252,11 +284,13 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
             setCredStatus('OK');
             setCredMessage('Credentials valid & active.');
         }
+    } else {
+        setScopeStatus('OK');
+        setScopeMessage('');
     }
 
     // 2. Logistics Validations (Step 2)
     if (startDate && startTime && duration && staffId) {
-        // Convert proposed time to UTC for comparison
         const proposedStartUTC = toUTC(startDate, startTime, detectedTimezone);
         const proposedEndUTC = new Date(new Date(proposedStartUTC).getTime() + duration * 60000).toISOString();
         
@@ -277,14 +311,12 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         setConflictStatus(staffConflict ? 'CONFLICT' : 'OK');
         setConflictMessage(staffConflict ? 'Staff has an overlapping session.' : 'Staff available.');
 
-        // Workload / Fatigue
         const hour = parseInt(startTime.split(':')[0]); 
         let score = 10;
         if (hour >= 17) score += 40;
         if (duration > 90) score += 30;
         setFatigueScore(Math.min(100, score));
 
-        // Client Conflict
         let clientConflict = false;
         const clientSessions = existingSessions.filter(s => s.clientId === clientId && s.status !== 'CANCELLED' && s.id !== initialData?.id);
         for (const s of clientSessions) {
@@ -301,6 +333,23 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   }, [clientId, staffId, serviceCode, duration, startDate, startTime, authorizations, staffList, existingSessions, payers, clients, detectedTimezone]);
 
+  // --- QUICK FIX HANDLERS ---
+
+  const handleFixScope = () => {
+      const staff = staffList.find(s => s.id === staffId);
+      if (staff && onUpdateStaff && clientId) {
+          // Add client to assigned list
+          const currentAssigns = staff.assignedClientIds || [];
+          if (!currentAssigns.includes(clientId)) {
+              onUpdateStaff({
+                  ...staff,
+                  assignedClientIds: [...currentAssigns, clientId]
+              });
+              // The validation useEffect will trigger automatically due to staffList changing
+          }
+      }
+  };
+
   const toggleModifier = (modCode: string) => {
       setSelectedModifiers(prev => prev.includes(modCode) ? prev.filter(c => c !== modCode) : [...prev, modCode]);
   };
@@ -308,7 +357,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const handleFinalSubmit = () => {
       const generatedSessions = generatePotentialSessions();
       
-      // Check for series conflicts
       if (recurrence !== 'NONE') {
           const foundConflicts: any[] = [];
           const staffSessions = existingSessions.filter(s => s.staffId === staffId && s.status !== 'CANCELLED');
@@ -340,7 +388,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
       const sessionsToCreate: Session[] = [];
       const seriesId = initialData?.seriesId || Math.random().toString(36).substr(2, 9);
 
-      // Auto-populate active targets from programs
       const clientPrograms = programs.filter(p => p.clientId === clientId && p.status === 'ACTIVE');
       const activeTargets = clientPrograms.flatMap(p => 
           p.targets.filter(t => t.status === 'IN_PROGRESS' || t.status === 'MAINTENANCE')
@@ -355,7 +402,7 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         clientId,
         clientName: client?.name || 'Unknown',
         staffId,
-        startTime: utcIso, // Storing in UTC
+        startTime: utcIso, 
         durationMinutes: duration,
         burnoutRiskScore: fatigueScore,
         travelMinutes: 15,
@@ -372,9 +419,8 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
       if (recurrence === 'NONE') {
           sessionsToCreate.push({ ...createSession(startDateTimeUTC), id: initialData ? initialData.id : Math.random().toString() });
       } else {
-          // Use DateUtils to generate UTC strings respecting wall time rules
           const utcTimestamps = generateRecurringSessions(
-              `${startDate}T${startTime}`, // Wall Time input
+              `${startDate}T${startTime}`, 
               detectedTimezone,
               recurrenceCount,
               recurrence as 'DAILY' | 'WEEKLY',
@@ -410,7 +456,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         
         {/* Header */}
         <div className="px-6 py-5 border-b-3 border-stone-900 flex justify-between items-center bg-white relative">
-          {/* Decorative Pattern */}
           <div className="absolute top-0 right-0 w-24 h-24 bg-stone-100 rounded-bl-full -z-0"></div>
           
           <div className="relative z-10">
@@ -461,7 +506,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
         )}
 
         <div className="flex-1 overflow-y-auto p-8 bg-background relative">
-            {/* Background Pattern */}
             <div className="absolute inset-0 opacity-10 pointer-events-none" style={{backgroundImage: 'radial-gradient(#1E293B 1px, transparent 1px)', backgroundSize: '16px 16px'}}></div>
 
             <div className="relative z-10">
@@ -517,7 +561,7 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                                             className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl focus:border-accent focus:ring-4 focus:ring-accent/20 outline-none text-sm font-bold text-stone-800 shadow-sm transition-all"
                                         >
                                             <option value="">-- Select Client --</option>
-                                            {filteredClients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                            {availableClients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                                         </select>
                                         
                                         {clientId && (
@@ -535,65 +579,95 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                                             className="w-full p-3 bg-white border-2 border-stone-300 rounded-xl focus:border-accent focus:ring-4 focus:ring-accent/20 outline-none text-sm font-bold text-stone-800 shadow-sm transition-all"
                                         >
                                             <option value="">-- Select Staff --</option>
-                                            {filteredStaff.map(s => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
+                                            {availableStaff.map(s => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
                                         </select>
                                     </div>
                                 </div>
 
-                                {/* Service Code Selector */}
-                                <div>
-                                    <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-3">Billing Code (CPT)</label>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
-                                        {SERVICE_CODES.map(s => (
-                                            <button 
-                                                key={s.code}
-                                                onClick={() => setServiceCode(s.code)} 
-                                                className={`p-4 rounded-xl border-2 text-left transition-all relative group
-                                                    ${serviceCode === s.code 
-                                                        ? 'border-stone-900 bg-white shadow-pop text-stone-900' 
-                                                        : 'border-stone-200 bg-white hover:border-stone-400 hover:shadow-sm text-stone-500'}
-                                                `}
-                                            >
-                                                <div className="flex justify-between items-center">
-                                                    <div className={`font-heading font-bold text-lg`}>{s.code}</div>
-                                                    <div className="flex gap-1">
-                                                        {s.allowedRoles.map(r => <span key={r} className="text-[9px] bg-stone-100 border border-stone-200 px-1.5 py-0.5 rounded font-bold text-stone-500 uppercase">{r}</span>)}
-                                                    </div>
-                                                </div>
-                                                <div className="text-xs font-medium mt-1 truncate opacity-80">{s.label}</div>
-                                                {serviceCode === s.code && <div className="absolute top-2 right-2 text-accent"><CheckCircle size={20} strokeWidth={3} /></div>}
-                                            </button>
-                                        ))}
+                                {/* Billing Code Selector - Only visible when Client Selected */}
+                                {clientId && (
+                                    <div className="animate-in fade-in slide-in-from-top-2">
+                                        <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-3">Billing Code (CPT)</label>
+                                        {filteredServiceCodes.length === 0 ? (
+                                            <div className="p-6 text-center border-2 border-dashed border-stone-200 rounded-xl bg-stone-50">
+                                                <ShieldAlert size={24} className="mx-auto text-stone-400 mb-2" />
+                                                <p className="text-stone-500 text-sm font-bold">No active authorizations found for this client.</p>
+                                                <p className="text-xs text-stone-400 mt-1">Please add authorization in Client Profile before scheduling.</p>
+                                            </div>
+                                        ) : (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
+                                                {filteredServiceCodes.map(s => (
+                                                    <button 
+                                                        key={s.code}
+                                                        onClick={() => setServiceCode(s.code)} 
+                                                        className={`p-4 rounded-xl border-2 text-left transition-all relative group
+                                                            ${serviceCode === s.code 
+                                                                ? 'border-stone-900 bg-white shadow-pop text-stone-900' 
+                                                                : 'border-stone-200 bg-white hover:border-stone-400 hover:shadow-sm text-stone-500'}
+                                                        `}
+                                                    >
+                                                        <div className="flex justify-between items-center">
+                                                            <div className={`font-heading font-bold text-lg`}>{s.code}</div>
+                                                            <div className="flex gap-1">
+                                                                {s.allowedRoles.map(r => <span key={r} className="text-[9px] bg-stone-100 border border-stone-200 px-1.5 py-0.5 rounded font-bold text-stone-500 uppercase">{r}</span>)}
+                                                            </div>
+                                                        </div>
+                                                        <div className="text-xs font-medium mt-1 truncate opacity-80">{s.label}</div>
+                                                        {serviceCode === s.code && <div className="absolute top-2 right-2 text-accent"><CheckCircle size={20} strokeWidth={3} /></div>}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
-                                </div>
+                                )}
 
-                                {/* Modifiers */}
-                                <div>
-                                    <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Modifiers</label>
-                                    <div className="flex flex-wrap gap-2">
-                                        {MODIFIERS.map(mod => (
-                                            <button 
-                                                key={mod.code}
-                                                onClick={() => toggleModifier(mod.code)}
-                                                className={`px-4 py-2 rounded-lg border-2 text-xs font-bold transition-all flex items-center shadow-sm active:translate-y-0.5 active:shadow-none
-                                                    ${selectedModifiers.includes(mod.code) 
-                                                        ? 'bg-secondary text-stone-900 border-stone-900 shadow-pop-sm' 
-                                                        : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'}
-                                                `}
-                                            >
-                                                {mod.code} <span className="opacity-70 font-medium ml-1 hidden sm:inline">- {mod.label}</span>
-                                            </button>
-                                        ))}
+                                {/* Modifiers - Only visible when Client Selected */}
+                                {clientId && filteredServiceCodes.length > 0 && (
+                                    <div className="animate-in fade-in slide-in-from-top-2">
+                                        <label className="block text-xs font-black text-stone-500 uppercase tracking-widest mb-2">Modifiers</label>
+                                        <div className="flex flex-wrap gap-2">
+                                            {MODIFIERS.map(mod => (
+                                                <button 
+                                                    key={mod.code}
+                                                    onClick={() => toggleModifier(mod.code)}
+                                                    className={`px-4 py-2 rounded-lg border-2 text-xs font-bold transition-all flex items-center shadow-sm active:translate-y-0.5 active:shadow-none
+                                                        ${selectedModifiers.includes(mod.code) 
+                                                            ? 'bg-secondary text-stone-900 border-stone-900 shadow-pop-sm' 
+                                                            : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'}
+                                                    `}
+                                                >
+                                                    {mod.code} <span className="opacity-70 font-medium ml-1 hidden sm:inline">- {mod.label}</span>
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
-                                </div>
+                                )}
 
                                 {/* Live Validations Step 1 */}
-                                {(authStatus !== 'OK' || credStatus !== 'OK' || payerStatus !== 'OK') && (
+                                {(authStatus !== 'OK' || credStatus !== 'OK' || payerStatus !== 'OK' || scopeStatus !== 'OK') && (
                                     <div className="space-y-3 mt-4 animate-in slide-in-from-top-2">
                                         {authStatus !== 'OK' && (
-                                            <div className={`p-4 rounded-xl border-2 flex items-center text-xs font-bold shadow-sm ${authStatus === 'ERROR' ? 'bg-red-50 border-red-200 text-red-700' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
-                                                <ShieldAlert size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} />
-                                                {authMessage}
+                                            <div className={`p-4 rounded-xl border-2 flex flex-col gap-2 text-xs font-bold shadow-sm ${authStatus === 'ERROR' || authStatus === 'WARNING' ? 'bg-amber-50 border-amber-200 text-amber-800' : ''}`}>
+                                                <div className="flex items-center">
+                                                    <ShieldAlert size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} />
+                                                    {authMessage}
+                                                </div>
+                                            </div>
+                                        )}
+                                        {scopeStatus !== 'OK' && (
+                                            <div className="p-4 rounded-xl border-2 bg-amber-50 border-amber-200 text-amber-800 text-xs font-bold flex flex-col gap-2 shadow-sm">
+                                                <div className="flex items-center">
+                                                    <MapPin size={18} className="mr-3 flex-shrink-0" strokeWidth={2.5} />
+                                                    {scopeMessage}
+                                                </div>
+                                                {onUpdateStaff && (
+                                                    <button 
+                                                        onClick={handleFixScope}
+                                                        className="ml-8 w-fit px-3 py-1.5 bg-white border border-amber-300 text-amber-800 rounded-lg hover:bg-amber-100 flex items-center shadow-sm"
+                                                    >
+                                                        <Link size={12} className="mr-1"/> Assign to Staff
+                                                    </button>
+                                                )}
                                             </div>
                                         )}
                                         {credStatus !== 'OK' && (
@@ -822,7 +896,7 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                             if (currentStep < 4) setCurrentStep(prev => Math.min(4, prev + 1) as WizardStep);
                             else handleFinalSubmit();
                         }}
-                        disabled={currentStep === 1 && (!clientId || !staffId)}
+                        disabled={currentStep === 1 && (!clientId || !staffId || !serviceCode)}
                         className={`btn-candy px-8 py-3 text-white font-bold rounded-full flex items-center transition-all disabled:opacity-50 disabled:shadow-none disabled:translate-y-0
                             ${authStatus === 'ERROR' || credStatus === 'ERROR' || payerStatus === 'ERROR' ? 'bg-red-600 hover:bg-red-700' : 'bg-accent hover:bg-violet-600'}
                         `}
@@ -835,10 +909,6 @@ const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 </>
             )}
         </div>
-
-      </div>
     </div>
   );
 };
-
-export default AddSessionModal;

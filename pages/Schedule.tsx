@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { MapPin, Clock, AlertTriangle, Plus, XCircle, Play, Sparkles, ChevronLeft, ChevronRight, Edit2, Filter, LayoutList, Calendar as CalendarIcon, AlertOctagon, List, UserPlus, MoreHorizontal, X, UserX, Columns, Copy, Clipboard, Check, PieChart, Users, EyeOff, MousePointer2, Globe } from 'lucide-react';
 import { Session, SessionStatus, Authorization, Client, Staff, CancellationReason, Unavailability, WaitlistRequest, Program, Office } from '../types';
 import { MOCK_COVERAGE_RECOMMENDATIONS, MOCK_OFFICES } from '../mockData';
-import AddSessionModal from '../components/AddSessionModal';
+import { AddSessionModal } from '../components/AddSessionModal';
 import CoverageModal from '../components/CoverageModal';
 import RouteOptimizerModal from '../components/RouteOptimizerModal';
 import WeekView from '../components/WeekView';
@@ -26,6 +26,8 @@ interface ScheduleProps {
   onWaitlistPromote?: (waitlistId: string) => void;
   isPrivacyMode?: boolean; 
   programs: Program[];
+  // New props for quick fixes
+  onUpdateStaff?: (staff: Staff) => void;
 }
 
 // In a real app, offices would be passed down as props
@@ -45,7 +47,8 @@ const Schedule: React.FC<ScheduleProps> = ({
     waitlist = [],
     onWaitlistPromote,
     isPrivacyMode = false,
-    programs
+    programs,
+    onUpdateStaff
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -261,59 +264,85 @@ const Schedule: React.FC<ScheduleProps> = ({
       <div className="flex-1 p-6 overflow-y-auto flex flex-col h-full relative" onClick={() => setActiveMenuId(null)}>
         {/* Controls */}
         <div className={`transition-opacity duration-300 flex-shrink-0 ${clipboard ? 'opacity-25 pointer-events-none filter blur-[1px]' : 'opacity-100'}`}>
-            <header className="mb-8 flex justify-between items-end">
-                <div>
-                <h1 className="text-3xl font-bold text-stone-900">Schedule Prism</h1>
-                <div className="flex items-center space-x-4 mt-2">
-                    <div className="flex items-center bg-stone-100 rounded-lg p-1">
-                        <button onClick={() => handleDateChange(-1)} className="p-1 hover:bg-white hover:shadow-sm rounded transition-all" title="Previous Day"><ChevronLeft size={20} className="text-stone-500" /></button>
-                        <span className="px-4 font-bold text-stone-800 text-sm w-32 text-center">
-                            {currentDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                        </span>
-                        <button onClick={() => handleDateChange(1)} className="p-1 hover:bg-white hover:shadow-sm rounded transition-all" title="Next Day"><ChevronRight size={20} className="text-stone-500" /></button>
-                    </div>
-                    <button onClick={() => setCurrentDate(new Date())} className="text-xs font-bold text-indigo-600 hover:underline" title="Jump to Today">Today</button>
-                </div>
-                </div>
-                
-                <div className="flex items-center space-x-3">
-                    <div className="bg-stone-100 p-1 rounded-xl flex mr-2">
-                        <button onClick={() => setViewMode('TIMELINE')} className={`p-2 rounded-lg transition-all ${viewMode === 'TIMELINE' ? 'bg-white shadow-sm text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`} title="Timeline View: List of sessions for the selected day"><LayoutList size={18} /></button>
-                        <button onClick={() => setViewMode('WEEK')} className={`p-2 rounded-lg transition-all ${viewMode === 'WEEK' ? 'bg-white shadow-sm text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`} title="Week View: 5-day view for a single staff member"><CalendarIcon size={18} /></button>
-                        <button onClick={() => setViewMode('TEAM_DAY')} className={`p-2 rounded-lg transition-all ${viewMode === 'TEAM_DAY' ? 'bg-white shadow-sm text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`} title="Team Day View: Side-by-side comparison of all staff for today"><Columns size={18} /></button>
-                    </div>
-
-                    {/* Filters */}
-                    <div className="flex space-x-2">
-                        <div className="relative" title="Filter by Staff Role">
-                            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as any)} className="pl-9 pr-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm font-bold text-stone-600 appearance-none focus:ring-2 focus:ring-indigo-100 outline-none w-32 cursor-pointer hover:border-stone-300 transition-colors">
-                                <option value="ALL">All Roles</option>
-                                <option value="RBT">RBT</option>
-                                <option value="BCBA">BCBA</option>
-                            </select>
-                            <Users size={16} className="absolute left-3 top-3 text-stone-400" />
-                        </div>
-
-                        <div className="relative" title="Filter by Specific Staff Member">
-                            <select value={selectedStaffId} onChange={(e) => setSelectedStaffId(e.target.value)} className="pl-9 pr-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm font-bold text-stone-600 appearance-none focus:ring-2 focus:ring-indigo-100 outline-none w-40 cursor-pointer hover:border-stone-300 transition-colors">
-                                <option value="ALL">All Staff</option>
-                                {filteredStaffList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                            </select>
-                            <Filter size={16} className="absolute left-3 top-3 text-stone-400" />
-                        </div>
-                    </div>
-
-                    <button onClick={() => setAvailabilityModalOpen(true)} className="p-2.5 bg-white border border-stone-200 text-stone-500 rounded-xl hover:bg-stone-50 hover:text-amber-600 transition-colors" title="Block Unavailable Time (PTO, Lunch, Admin)"><AlertOctagon size={18} /></button>
-                    <button onClick={() => setShowWaitlist(!showWaitlist)} className={`p-2.5 border rounded-xl transition-colors ${showWaitlist ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-stone-200 text-stone-500 hover:bg-stone-50'}`} title="Toggle Waitlist Sidebar"><List size={18} /></button>
-
-                    {viewMode === 'TIMELINE' && (
-                        <button onClick={() => setOptimizerModalOpen(true)} className="flex items-center bg-indigo-50 text-indigo-700 px-4 py-2.5 rounded-xl font-bold hover:bg-indigo-100 transition-colors" title="AI-Powered Route Optimization to minimize travel time">
-                            <Sparkles size={18} className="mr-2" /> Optimize
-                        </button>
-                    )}
-                    <button onClick={() => { setSessionToEdit(null); setPrefillData(null); setIsAddModalOpen(true); }} className="flex items-center bg-stone-900 text-white px-4 py-2.5 rounded-xl font-bold hover:bg-stone-800 transition-colors shadow-lg shadow-stone-200" title="Schedule a new session">
+            <header className="mb-6 space-y-6">
+                {/* Row 1: Title & Main Action */}
+                <div className="flex justify-between items-center">
+                    <h1 className="text-3xl font-bold text-stone-900">Schedule Prism</h1>
+                    <button 
+                        onClick={() => { setSessionToEdit(null); setPrefillData(null); setIsAddModalOpen(true); }} 
+                        className="flex items-center bg-stone-900 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-stone-800 transition-colors shadow-lg shadow-stone-200" 
+                        title="Schedule a new session"
+                    >
                         <Plus size={18} className="mr-2" /> Add Session
                     </button>
+                </div>
+
+                {/* Row 2: Toolbar */}
+                <div className="flex flex-wrap items-center justify-between gap-4 p-1">
+                    
+                    {/* Left: Date Nav */}
+                    <div className="flex items-center space-x-3">
+                        <div className="flex items-center bg-white border border-stone-200 rounded-xl p-1 shadow-sm">
+                            <button onClick={() => handleDateChange(-1)} className="p-2 hover:bg-stone-100 rounded-lg transition-all text-stone-500" title="Previous Day"><ChevronLeft size={20} /></button>
+                            <span className="px-4 font-bold text-stone-800 text-sm w-36 text-center">
+                                {currentDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                            </span>
+                            <button onClick={() => handleDateChange(1)} className="p-2 hover:bg-stone-100 rounded-lg transition-all text-stone-500" title="Next Day"><ChevronRight size={20} /></button>
+                        </div>
+                        <button onClick={() => setCurrentDate(new Date())} className="px-3 py-2 bg-white border border-stone-200 text-stone-600 rounded-xl text-xs font-bold hover:bg-stone-50 shadow-sm" title="Jump to Today">Today</button>
+                    </div>
+
+                    {/* Center: View Modes */}
+                    <div className="flex items-center bg-stone-100 p-1.5 rounded-xl">
+                        <button onClick={() => setViewMode('TIMELINE')} className={`flex items-center px-3 py-1.5 rounded-lg text-sm font-bold transition-all ${viewMode === 'TIMELINE' ? 'bg-white shadow text-indigo-600' : 'text-stone-500 hover:text-stone-700'}`} title="Timeline View">
+                            <LayoutList size={16} className="mr-2" /> Timeline
+                        </button>
+                        <button onClick={() => setViewMode('WEEK')} className={`flex items-center px-3 py-1.5 rounded-lg text-sm font-bold transition-all ${viewMode === 'WEEK' ? 'bg-white shadow text-indigo-600' : 'text-stone-500 hover:text-stone-700'}`} title="Week View">
+                            <CalendarIcon size={16} className="mr-2" /> Week
+                        </button>
+                        <button onClick={() => setViewMode('TEAM_DAY')} className={`flex items-center px-3 py-1.5 rounded-lg text-sm font-bold transition-all ${viewMode === 'TEAM_DAY' ? 'bg-white shadow text-indigo-600' : 'text-stone-500 hover:text-stone-700'}`} title="Team View">
+                            <Columns size={16} className="mr-2" /> Team
+                        </button>
+                    </div>
+
+                    {/* Right: Filters & Tools */}
+                    <div className="flex items-center space-x-3">
+                        
+                        {/* Filters Group */}
+                        <div className="flex items-center space-x-2 bg-white border border-stone-200 rounded-xl p-1 shadow-sm">
+                            <div className="relative" title="Filter by Staff Role">
+                                <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as any)} className="pl-8 pr-3 py-1.5 bg-transparent text-xs font-bold text-stone-600 appearance-none outline-none cursor-pointer w-28 hover:text-stone-900">
+                                    <option value="ALL">All Roles</option>
+                                    <option value="RBT">RBT Only</option>
+                                    <option value="BCBA">BCBA Only</option>
+                                </select>
+                                <Users size={14} className="absolute left-2.5 top-2 text-stone-400 pointer-events-none" />
+                            </div>
+                            <div className="w-px h-4 bg-stone-200"></div>
+                            <div className="relative" title="Filter by Specific Staff Member">
+                                <select value={selectedStaffId} onChange={(e) => setSelectedStaffId(e.target.value)} className="pl-8 pr-3 py-1.5 bg-transparent text-xs font-bold text-stone-600 appearance-none outline-none cursor-pointer w-32 hover:text-stone-900">
+                                    <option value="ALL">All Staff</option>
+                                    {filteredStaffList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                </select>
+                                <Filter size={14} className="absolute left-2.5 top-2 text-stone-400 pointer-events-none" />
+                            </div>
+                        </div>
+
+                        {/* Tools Group */}
+                        <div className="flex items-center space-x-2">
+                            <button onClick={() => setAvailabilityModalOpen(true)} className="p-2.5 bg-white border border-stone-200 text-stone-500 rounded-xl hover:bg-stone-50 hover:text-amber-600 transition-colors shadow-sm" title="Block Unavailable Time">
+                                <AlertOctagon size={18} />
+                            </button>
+                            <button onClick={() => setShowWaitlist(!showWaitlist)} className={`p-2.5 border rounded-xl transition-colors shadow-sm ${showWaitlist ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-stone-200 text-stone-500 hover:bg-stone-50'}`} title="Waitlist">
+                                <List size={18} />
+                            </button>
+                            {viewMode === 'TIMELINE' && (
+                                <button onClick={() => setOptimizerModalOpen(true)} className="p-2.5 bg-indigo-50 text-indigo-600 border border-indigo-100 rounded-xl hover:bg-indigo-100 transition-colors shadow-sm" title="AI Route Optimization">
+                                    <Sparkles size={18} />
+                                </button>
+                            )}
+                        </div>
+                    </div>
                 </div>
             </header>
         </div>
@@ -498,6 +527,7 @@ const Schedule: React.FC<ScheduleProps> = ({
         prefillData={prefillData}
         programs={programs}
         offices={offices} 
+        onUpdateStaff={onUpdateStaff}
       />
 
       <AvailabilityModal 

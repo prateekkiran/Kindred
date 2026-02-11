@@ -1,9 +1,10 @@
 
 import React, { useState } from 'react';
-import { X, Map, Zap, ArrowRight, Clock, Gauge, BrainCircuit, UserCheck, MapPin } from 'lucide-react';
+import { X, Map as MapIcon, Zap, ArrowRight, Clock, Gauge, BrainCircuit, UserCheck, MapPin } from 'lucide-react';
 import { Session, Staff } from '../types';
 import { optimizeScheduleWithReasoning } from '../services/geminiService';
 import { MOCK_STAFF } from '../mockData'; // Fallback
+import { marked } from 'marked';
 
 interface RouteOptimizerModalProps {
   isOpen: boolean;
@@ -28,67 +29,74 @@ const RouteOptimizerModal: React.FC<RouteOptimizerModalProps> = ({ isOpen, onClo
   const runOptimization = async () => {
     setIsOptimizing(true);
     
-    // Call Gemini Reasoning Model
-    const aiResult = await optimizeScheduleWithReasoning(sessions, MOCK_STAFF);
-    
-    if (aiResult && aiResult.optimizedAssignments) {
-        // Process AI Result
-        const newMap = new Map();
-        aiResult.optimizedAssignments.forEach((assignment: any) => {
-            newMap.set(assignment.sessionId, assignment);
-        });
+    try {
+        // Call Gemini Reasoning Model
+        const aiResult = await optimizeScheduleWithReasoning(sessions, MOCK_STAFF);
+        
+        if (aiResult && aiResult.optimizedAssignments) {
+            // Process AI Result
+            const newMap = new Map();
+            aiResult.optimizedAssignments.forEach((assignment: any) => {
+                newMap.set(assignment.sessionId, assignment);
+            });
 
-        // Reconstruct session list with AI changes
-        const optimizedSessions = sessions.map(s => {
-            const change = newMap.get(s.id);
-            if (change) {
-                return { 
-                    ...s, 
-                    // Mock updating notes to reflect change, in real app update staffId
-                    notes: s.notes + ` [Reasoning: ${change.reason}]` 
-                };
-            }
-            return s;
-        });
+            // Reconstruct session list with AI changes
+            const optimizedSessions = sessions.map(s => {
+                const change = newMap.get(s.id);
+                if (change) {
+                    return { 
+                        ...s, 
+                        // Mock updating notes to reflect change, in real app update staffId
+                        notes: s.notes + ` [Reasoning: ${change.reason}]` 
+                    };
+                }
+                return s;
+            });
 
-        // Use AI estimation
-        const originalTravel = sessions.reduce((acc, s) => acc + (s.travelMinutes || 15), 0);
-        const savings = aiResult.estimatedSavingsMinutes || Math.floor(originalTravel * 0.35);
-        const newTravel = Math.max(0, originalTravel - savings);
-
-        setResult({
-            originalTravel,
-            newTravel,
-            savings,
-            reorderedSessions: optimizedSessions,
-            reasoningTrace: aiResult.reasoningTrace,
-            aiChanges: aiResult.optimizedAssignments
-        });
-    } else {
-        // Fallback simulation
-        setTimeout(() => {
+            // Use AI estimation
             const originalTravel = sessions.reduce((acc, s) => acc + (s.travelMinutes || 15), 0);
-            const savings = Math.floor(originalTravel * 0.20); 
-            const newTravel = originalTravel - savings;
-            const optimized = [...sessions];
-            // Simple shuffle
-            if (optimized.length >= 3) {
-                const temp = optimized[1];
-                optimized[1] = optimized[2];
-                optimized[2] = temp;
-            }
+            const savings = aiResult.estimatedSavingsMinutes || Math.floor(originalTravel * 0.35);
+            const newTravel = Math.max(0, originalTravel - savings);
+
             setResult({
                 originalTravel,
                 newTravel,
                 savings,
-                reorderedSessions: optimized,
-                reasoningTrace: "System fallback: Gemini API key missing. Basic heuristic optimization applied based on zip code clustering.",
-                aiChanges: []
+                reorderedSessions: optimizedSessions,
+                reasoningTrace: aiResult.reasoningTrace,
+                aiChanges: aiResult.optimizedAssignments
             });
-        }, 1500);
+        } else {
+            // Fallback simulation - Await the timeout to ensure UI state is consistent
+            await new Promise<void>(resolve => {
+                setTimeout(() => {
+                    const originalTravel = sessions.reduce((acc, s) => acc + (s.travelMinutes || 15), 0);
+                    const savings = Math.floor(originalTravel * 0.20); 
+                    const newTravel = originalTravel - savings;
+                    const optimized = [...sessions];
+                    // Simple shuffle
+                    if (optimized.length >= 3) {
+                        const temp = optimized[1];
+                        optimized[1] = optimized[2];
+                        optimized[2] = temp;
+                    }
+                    setResult({
+                        originalTravel,
+                        newTravel,
+                        savings,
+                        reorderedSessions: optimized,
+                        reasoningTrace: "### System Fallback\n* Gemini API key missing or unavailable.\n* Applied heuristic clustering optimization.",
+                        aiChanges: []
+                    });
+                    resolve();
+                }, 1500);
+            });
+        }
+    } catch (e) {
+        console.error("Optimization error:", e);
+    } finally {
+        setIsOptimizing(false);
     }
-    
-    setIsOptimizing(false);
   };
 
   return (
@@ -116,19 +124,19 @@ const RouteOptimizerModal: React.FC<RouteOptimizerModalProps> = ({ isOpen, onClo
                     <div className="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-6">
                         <Zap size={32} className={`text-indigo-600 ${isOptimizing ? 'animate-pulse' : ''}`} />
                     </div>
-                    <h4 className="text-xl font-bold text-stone-800 mb-2">Initialize Reasoning Engine</h4>
+                    <h4 className="text-xl font-bold text-stone-800 mb-2">Initialize Optimization Engine</h4>
                     <p className="text-stone-500 mb-8 max-w-md mx-auto">
-                        Gemini 2.5 Flash-Thinking will analyze {sessions.length} sessions against staff burnout scores, location clusters, and clinical requirements to solve the scheduling puzzle.
+                        This process analyzes {sessions.length} sessions against staff burnout scores, location clusters, and clinical requirements to suggest an optimal schedule.
                     </p>
                     <button 
                         onClick={runOptimization}
                         disabled={isOptimizing}
-                        className="bg-indigo-600 text-white px-8 py-3 rounded-xl font-bold text-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200 flex items-center justify-center mx-auto"
+                        className="bg-indigo-600 text-white px-8 py-3 rounded-xl font-bold text-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200 flex items-center justify-center mx-auto disabled:opacity-70 disabled:cursor-not-allowed"
                     >
                         {isOptimizing ? (
-                            <><BrainCircuit size={20} className="animate-spin mr-2"/> Thinking...</>
+                            <><BrainCircuit size={20} className="animate-spin mr-2"/> Optimizing...</>
                         ) : (
-                            <>Start Logic Solver</>
+                            <>Optimize Schedule</>
                         )}
                     </button>
                 </div>
@@ -157,9 +165,10 @@ const RouteOptimizerModal: React.FC<RouteOptimizerModalProps> = ({ isOpen, onClo
                             <h5 className="font-bold text-amber-800 mb-2 text-sm uppercase flex items-center">
                                 <BrainCircuit size={16} className="mr-2"/> Logic Trace
                             </h5>
-                            <p className="text-sm text-amber-900 font-mono leading-relaxed whitespace-pre-wrap">
-                                {result.reasoningTrace}
-                            </p>
+                            <div 
+                                className="text-sm text-amber-900 leading-relaxed [&>h3]:font-bold [&>h3]:text-amber-950 [&>h3]:mt-3 [&>h3]:mb-1 [&>h3:first-child]:mt-0 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-2 [&>li]:mb-0.5"
+                                dangerouslySetInnerHTML={{ __html: marked.parse(result.reasoningTrace) as string }}
+                            />
                         </div>
                     )}
 

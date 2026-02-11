@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { Session, TrialResponse, BehaviorLog, TargetType, SessionStatus, AssentStatus } from '../types';
 import AdaptiveTextArea from '../components/AdaptiveTextArea';
@@ -40,6 +41,7 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
   
   // Main Session Timer
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [pauseDuration, setPauseDuration] = useState((sessionData?.pauseDurationMinutes || 0) * 60);
   const [isSessionPaused, setIsSessionPaused] = useState(false);
   
   // View Modes
@@ -96,6 +98,24 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
       if (!isSessionPaused && session?.status === SessionStatus.IN_PROGRESS) {
           interval = setInterval(() => {
               setElapsedTime(prev => prev + 1);
+          }, 1000);
+      }
+      return () => clearInterval(interval);
+  }, [isSessionPaused, session?.status]);
+
+  // Pause Timer Logic
+  useEffect(() => {
+      let interval: ReturnType<typeof setInterval>;
+      if (isSessionPaused && session?.status === SessionStatus.IN_PROGRESS) {
+          interval = setInterval(() => {
+              setPauseDuration(prev => {
+                  const newVal = prev + 1;
+                  // Sync periodically to session state (every minute)
+                  if (newVal % 60 === 0) {
+                      setSession(curr => curr ? ({ ...curr, pauseDurationMinutes: Math.floor(newVal / 60) }) : null);
+                  }
+                  return newVal;
+              });
           }, 1000);
       }
       return () => clearInterval(interval);
@@ -276,7 +296,16 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
 
   const toggleSessionPause = () => {
       SoundService.playClick();
-      setIsSessionPaused(!isSessionPaused);
+      const nextPaused = !isSessionPaused;
+      setIsSessionPaused(nextPaused);
+      
+      // Update session state immediately on toggle
+      if (session) {
+          setSession({
+              ...session,
+              pauseDurationMinutes: Math.floor(pauseDuration / 60)
+          });
+      }
   };
 
   const formatTime = (seconds: number) => {
@@ -410,7 +439,14 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
   const handleFinalize = () => {
     if (!session) return;
     SoundService.playSuccess();
-    onSessionComplete(session);
+    
+    // Ensure final pause duration is captured in session state before completing
+    const finalSession = { 
+        ...session, 
+        pauseDurationMinutes: Math.floor(pauseDuration / 60) 
+    };
+    
+    onSessionComplete(finalSession);
     setShowEndSessionModal(false);
   };
 
@@ -558,7 +594,10 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
                 {/* Visual Session Timer */}
                 <div className={`flex items-center px-3 py-1 rounded-full border transition-colors ${isSessionPaused ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-stone-100 border-stone-200 text-stone-600'}`}>
                     <Clock size={12} className={`mr-2 ${!isSessionPaused ? 'text-indigo-500' : ''}`} />
-                    <span className="font-bold text-sm">{formatTime(elapsedTime)}</span>
+                    <span className="font-bold text-sm">
+                        {isSessionPaused ? formatTime(pauseDuration) : formatTime(elapsedTime)}
+                        {isSessionPaused && <span className="text-[10px] ml-1 uppercase">Paused</span>}
+                    </span>
                     <button onClick={toggleSessionPause} className="ml-2 pl-2 border-l border-stone-300 hover:text-indigo-600 transition-colors" title={isSessionPaused ? "Resume Timer" : "Pause Timer"}>
                         {isSessionPaused ? <Play size={12} fill="currentColor" /> : <Pause size={12} fill="currentColor" />}
                     </button>

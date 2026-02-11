@@ -1,4 +1,3 @@
-
 import React, { useState, useMemo } from 'react';
 import { 
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, ComposedChart, Line 
@@ -192,7 +191,7 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
             <html>
             <head>
                 <title>Clinical Progress Report - ${clients.find(c => c.id === selectedClientId)?.name}</title>
-                <script src="https://cdn.tailwindcss.com"></script>
+                <script src="https://cdn.tailwindcss.com"><\/script>
                 <style>
                     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&display=swap');
                     
@@ -250,7 +249,7 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
                 
                 <script>
                     window.onload = function() { setTimeout(function() { window.print(); }, 500); }
-                </script>
+                <\/script>
             </body>
             </html>
           `;

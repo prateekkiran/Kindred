@@ -11,10 +11,22 @@ interface AuthManagerModalProps {
   payers: Payer[];
   onSaveAuth: (auth: Authorization) => void;
   onDeleteAuth: (id: string) => void;
+  prefillAuth?: Partial<Authorization>;
+  startInCreateMode?: boolean;
 }
 
-const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ isOpen, onClose, client, authorizations, payers, onSaveAuth, onDeleteAuth }) => {
-  const [view, setView] = useState<'LIST' | 'FORM'>('LIST');
+const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ 
+    isOpen, 
+    onClose, 
+    client, 
+    authorizations, 
+    payers, 
+    onSaveAuth, 
+    onDeleteAuth,
+    prefillAuth,
+    startInCreateMode = false
+}) => {
+  const [view, setView] = useState<'LIST' | 'FORM'>(startInCreateMode ? 'FORM' : 'LIST');
   const [editingAuth, setEditingAuth] = useState<Authorization | null>(null);
 
   // Form State
@@ -38,6 +50,15 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ isOpen, onClose, cl
   }, [authorizations, client.id]);
 
   useEffect(() => {
+      if (isOpen && startInCreateMode) {
+          setView('FORM');
+          setEditingAuth(null);
+      } else if (isOpen && !startInCreateMode) {
+          setView('LIST');
+      }
+  }, [isOpen, startInCreateMode]);
+
+  useEffect(() => {
       if (editingAuth) {
           setPayerName(editingAuth.payer);
           setAuthNumber(editingAuth.authNumber || '');
@@ -46,18 +67,31 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ isOpen, onClose, cl
           setStartDate(editingAuth.startDate);
           setEndDate(editingAuth.endDate);
           setNotes(editingAuth.notes || '');
-          setView('FORM');
       } else {
-          // Reset form for new
-          setPayerName(client.policies?.[0]?.payerName || '');
-          setAuthNumber('');
-          setServiceCode('97153');
-          setTotalHours(0);
-          setStartDate(new Date().toISOString().split('T')[0]);
-          setEndDate('');
-          setNotes('');
+          // Reset form for new or prefill
+          // Prioritize prefill > client policy > client root payer
+          const defaultPayer = prefillAuth?.payer || client.policies?.[0]?.payerName || client.payerName || '';
+          
+          setPayerName(defaultPayer);
+          setAuthNumber(prefillAuth?.authNumber || '');
+          setServiceCode(prefillAuth?.serviceCode || '97153');
+          setTotalHours(prefillAuth?.totalHours || 0);
+          
+          const defaultStart = prefillAuth?.startDate || new Date().toISOString().split('T')[0];
+          setStartDate(defaultStart);
+          
+          // Default end date to 6 months out if not provided, for convenience
+          if (prefillAuth?.endDate) {
+              setEndDate(prefillAuth.endDate);
+          } else {
+              const d = new Date(defaultStart);
+              d.setMonth(d.getMonth() + 6);
+              setEndDate(d.toISOString().split('T')[0]);
+          }
+          
+          setNotes(prefillAuth?.notes || '');
       }
-  }, [editingAuth, client, isOpen]);
+  }, [editingAuth, client, isOpen, prefillAuth]);
 
   const handleSubmit = () => {
       if (!payerName || !serviceCode || !startDate || !endDate) return;
@@ -78,6 +112,9 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ isOpen, onClose, cl
       };
       
       onSaveAuth(newAuth);
+      
+      // If we were in "Quick Create" mode, we likely want to close the whole modal or go back to list
+      // The parent handles closing if desired, but we reset view here
       setView('LIST');
       setEditingAuth(null);
   };
@@ -85,7 +122,7 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ isOpen, onClose, cl
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-stone-900/60 backdrop-blur-sm p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col h-[80vh]">
         
         <div className="px-6 py-4 border-b border-stone-100 flex justify-between items-center bg-stone-50">
@@ -186,8 +223,9 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({ isOpen, onClose, cl
                                 {client.policies?.map(pol => (
                                     <option key={pol.id} value={pol.payerName}>{pol.payerName} ({pol.relationship}) - ID: {pol.memberId}</option>
                                 ))}
-                                {/* Fallback if no policies configured yet */}
-                                {!client.policies?.length && <option value="Private">Private Pay (Default)</option>}
+                                {/* Fallback if no policies configured yet or to allow arbitrary */}
+                                <option value={client.payerName}>{client.payerName} (Default)</option>
+                                <option value="Private">Private Pay</option>
                             </select>
                         </div>
 
