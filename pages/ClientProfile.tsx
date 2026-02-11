@@ -1,11 +1,11 @@
 
-import React, { useState, useEffect } from 'react';
-import { Client, Authorization, Session, Program, SessionStatus, ClientDocument, BehaviorType, BehaviorLog, Payer } from '../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Client, Authorization, Session, Program, SessionStatus, ClientDocument, BehaviorType, BehaviorLog, Payer, BehaviorDefinition } from '../types';
 import { 
   User, Calendar, Shield, Activity, MapPin, Phone, Mail, 
   Clock, FileText, ChevronRight, Edit3, ArrowLeft, BrainCircuit, Upload, FileCheck, FileWarning, Zap, PlusCircle, AlertCircle, BarChart2, CheckCircle2, Circle, Eye, Archive, Trash2, Settings
 } from 'lucide-react';
-import { MOCK_DOCUMENTS, MOCK_BEHAVIOR_LOGS } from '../mockData';
+import { MOCK_DOCUMENTS } from '../mockData';
 import BehaviorGraph from '../components/BehaviorGraph';
 import SessionDetailModal from '../components/SessionDetailModal';
 import EditClientModal from '../components/EditClientModal';
@@ -29,7 +29,7 @@ interface ClientProfileProps {
   authorizations: Authorization[];
   sessions: Session[];
   programs: Program[];
-  behaviorLogs?: BehaviorLog[]; // Dynamic logs
+  behaviorLogs?: BehaviorLog[]; // Kept for interface compatibility but calculating from sessions for accuracy
   payers: Payer[];
   onBack: () => void;
   onEditProgram: () => void;
@@ -42,7 +42,6 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   authorizations, 
   sessions,
   programs,
-  behaviorLogs = [],
   payers,
   onBack, 
   onEditProgram,
@@ -61,6 +60,9 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   const [isAuthManagerOpen, setIsAuthManagerOpen] = useState(false);
   const [localAuths, setLocalAuths] = useState<Authorization[]>(authorizations);
 
+  // Behavior Analytics State
+  const [timeRange, setTimeRange] = useState<'14D' | '30D' | '90D' | '6M'>('30D');
+
   useEffect(() => {
       setClientDocs(MOCK_DOCUMENTS.filter(d => d.clientId === client.id));
   }, [client.id]);
@@ -70,15 +72,75 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   }, [authorizations, client.id]);
 
   // Sort sessions descending for timeline
-  const clientSessions = sessions
-    .filter(s => s.clientId === client.id)
-    .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+  const clientSessions = useMemo(() => {
+    return sessions
+      .filter(s => s.clientId === client.id)
+      .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+  }, [sessions, client.id]);
   
   const clientPrograms = programs.filter(p => p.clientId === client.id);
   
-  // Combine MOCK logs with DYNAMIC logs if available
-  const baseLogs = client.id === '1' ? MOCK_BEHAVIOR_LOGS : [];
-  const clientBehaviorLogs = [...baseLogs, ...behaviorLogs];
+  // --- ANALYTICS AGGREGATION ENGINE ---
+  
+  // 1. Extract all logs specifically for this client from their sessions
+  const clientBehaviorLogs = useMemo(() => {
+      return clientSessions.flatMap(s => s.behaviorLogs.map(log => ({
+          ...log,
+          // Ensure timestamp is valid if missing (fallback to session start)
+          timestamp: log.timestamp || new Date(s.startTime).getTime()
+      })));
+  }, [clientSessions]);
+
+  // 2. Filter logs based on selected time range
+  const filteredLogs = useMemo(() => {
+      const now = new Date();
+      const cutoff = new Date();
+      
+      switch (timeRange) {
+          case '14D': cutoff.setDate(now.getDate() - 14); break;
+          case '30D': cutoff.setDate(now.getDate() - 30); break;
+          case '90D': cutoff.setDate(now.getDate() - 90); break;
+          case '6M': cutoff.setMonth(now.getMonth() - 6); break;
+      }
+
+      return clientBehaviorLogs.filter(l => l.timestamp >= cutoff.getTime());
+  }, [clientBehaviorLogs, timeRange]);
+
+  // 3. Identify Unique Behaviors and their Definitions
+  const uniqueBehaviors = useMemo(() => {
+      const behaviorMap = new Map<string, BehaviorDefinition>();
+      
+      // Scan sessions to find definitions for logged IDs
+      clientSessions.forEach(s => {
+          s.behaviors.forEach(b => {
+              if (!behaviorMap.has(b.id)) {
+                  behaviorMap.set(b.id, b);
+              }
+          });
+      });
+
+      // Also scan logs to ensure we catch everything, even if definition is missing (fallback)
+      const activeIds = new Set(filteredLogs.map(l => l.behaviorId));
+      
+      // Mock definitions for fallback if session data is incomplete in prototype
+      if (activeIds.has('b1') && !behaviorMap.has('b1')) behaviorMap.set('b1', { id: 'b1', name: 'Tantrum', type: BehaviorType.DURATION, description: 'Mock Tantrum' });
+      if (activeIds.has('b2') && !behaviorMap.has('b2')) behaviorMap.set('b2', { id: 'b2', name: 'Aggression', type: BehaviorType.FREQUENCY, description: 'Mock Aggression' });
+
+      return Array.from(activeIds).map((id) => {
+          const behaviorId = id as string;
+          return behaviorMap.get(behaviorId) || { id: behaviorId, name: 'Unknown Behavior', type: BehaviorType.FREQUENCY, description: '' };
+      });
+  }, [clientSessions, filteredLogs]);
+
+  // 4. Calculate Summary Stats based on Filtered Data
+  const stats = useMemo(() => {
+      const totalIncidents = filteredLogs.length;
+      const totalIntensity = filteredLogs.reduce((acc, l) => acc + (l.intensity || 0), 0);
+      const avgIntensity = totalIncidents > 0 ? Math.round(totalIntensity / totalIncidents) : 0;
+      
+      return { totalIncidents, avgIntensity };
+  }, [filteredLogs]);
+
 
   const getStatusColor = (status: string) => {
     switch(status) {
@@ -100,7 +162,6 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   };
 
   const handleSaveAuth = (newAuth: Authorization) => {
-      // In a real app this would sync up to App.tsx, local update for now
       if (localAuths.some(a => a.id === newAuth.id)) {
           setLocalAuths(prev => prev.map(a => a.id === newAuth.id ? newAuth : a));
       } else {
@@ -406,49 +467,64 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
                         <Zap size={20} className="mr-2 text-amber-500" /> Behavior Reduction Analysis
                     </h2>
                     <div className="flex bg-white border border-stone-200 rounded-lg p-1 text-xs font-bold text-stone-500">
-                        <button className="px-3 py-1 bg-stone-100 text-stone-800 rounded">14 Days</button>
-                        <button className="px-3 py-1 hover:text-stone-800">30 Days</button>
-                        <button className="px-3 py-1 hover:text-stone-800">6 Months</button>
+                        <button 
+                            onClick={() => setTimeRange('14D')}
+                            className={`px-3 py-1 rounded transition-colors ${timeRange === '14D' ? 'bg-stone-100 text-stone-800 shadow-sm' : 'hover:text-stone-800'}`}
+                        >
+                            14 Days
+                        </button>
+                        <button 
+                            onClick={() => setTimeRange('30D')}
+                            className={`px-3 py-1 rounded transition-colors ${timeRange === '30D' ? 'bg-stone-100 text-stone-800 shadow-sm' : 'hover:text-stone-800'}`}
+                        >
+                            30 Days
+                        </button>
+                        <button 
+                            onClick={() => setTimeRange('6M')}
+                            className={`px-3 py-1 rounded transition-colors ${timeRange === '6M' ? 'bg-stone-100 text-stone-800 shadow-sm' : 'hover:text-stone-800'}`}
+                        >
+                            6 Months
+                        </button>
                     </div>
                 </div>
 
-                {clientBehaviorLogs.length > 0 ? (
+                {filteredLogs.length > 0 ? (
                     <>
+                        {/* Metrics */}
                         <div className="grid grid-cols-3 gap-4">
                             <div className="bg-white p-4 rounded-xl border border-stone-200 text-center">
-                                <div className="text-2xl font-bold text-stone-800 mb-1">{clientBehaviorLogs.length}</div>
+                                <div className="text-2xl font-bold text-stone-800 mb-1">{stats.totalIncidents}</div>
                                 <div className="text-xs font-bold text-stone-400 uppercase">Total Incidents</div>
                             </div>
                             <div className="bg-white p-4 rounded-xl border border-stone-200 text-center">
                                 <div className="text-2xl font-bold text-stone-800 mb-1">
-                                    {Math.round(clientBehaviorLogs.reduce((acc, l) => acc + l.value, 0) / clientBehaviorLogs.length)}
+                                    {stats.avgIntensity}
                                 </div>
-                                <div className="text-xs font-bold text-stone-400 uppercase">Avg Intensity/Dur</div>
+                                <div className="text-xs font-bold text-stone-400 uppercase">Avg Intensity</div>
                             </div>
                             <div className="bg-white p-4 rounded-xl border border-stone-200 text-center">
-                                <div className="text-2xl font-bold text-emerald-600 mb-1">-12%</div>
-                                <div className="text-xs font-bold text-stone-400 uppercase">Trend (14d)</div>
+                                <div className="text-2xl font-bold text-stone-400 mb-1">--</div>
+                                <div className="text-xs font-bold text-stone-400 uppercase">Trend</div>
                             </div>
                         </div>
 
+                        {/* Dynamic Graphs */}
                         <div className="grid grid-cols-1 gap-6">
-                            <BehaviorGraph 
-                                logs={clientBehaviorLogs.filter(l => l.behaviorId === 'b1')} 
-                                behaviorName="Tantrum (Duration)" 
-                                type={BehaviorType.DURATION} 
-                            />
-                            <BehaviorGraph 
-                                logs={clientBehaviorLogs.filter(l => l.behaviorId === 'b2')} 
-                                behaviorName="Aggression (Frequency)" 
-                                type={BehaviorType.FREQUENCY} 
-                            />
+                            {uniqueBehaviors.map(behaviorDef => (
+                                <BehaviorGraph 
+                                    key={behaviorDef.id}
+                                    logs={filteredLogs.filter(l => l.behaviorId === behaviorDef.id)} 
+                                    behaviorName={behaviorDef.name} 
+                                    type={behaviorDef.type} 
+                                />
+                            ))}
                         </div>
                     </>
                 ) : (
                     <div className="flex flex-col items-center justify-center p-12 bg-white rounded-2xl border border-dashed border-stone-300">
                         <BarChart2 size={48} className="text-stone-300 mb-4" />
                         <h4 className="text-lg font-bold text-stone-500">No Data Collected</h4>
-                        <p className="text-stone-400 text-sm mb-4">Behavior data will appear here once sessions are logged.</p>
+                        <p className="text-stone-400 text-sm mb-4">No behavior data found for the selected time range.</p>
                         <button onClick={onScheduleSession} className="text-indigo-600 font-bold text-sm hover:underline">
                             Schedule a Session
                         </button>
