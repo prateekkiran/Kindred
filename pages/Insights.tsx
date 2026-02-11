@@ -1,12 +1,13 @@
+
 import React, { useState, useMemo } from 'react';
 import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, ComposedChart, Line 
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, ComposedChart, Line, ScatterChart, Scatter, ZAxis, Cell
 } from 'recharts';
 import { 
   Session, Client, Staff, BehaviorLog, BehaviorType
 } from '../types';
 import { 
-  Filter, Calendar, Download, BrainCircuit, Activity, Clock, Zap, MapPin, Search, ChevronRight, LayoutGrid, FileText, Sparkles, Printer, User 
+  Filter, Calendar, Download, BrainCircuit, Activity, Clock, Zap, MapPin, Search, ChevronRight, LayoutGrid, FileText, Sparkles, Printer, User, Grid
 } from 'lucide-react';
 import { generateLongitudinalReport } from '../services/geminiService';
 import RichTextEditor from '../components/RichTextEditor';
@@ -23,7 +24,7 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
   const [selectedClientId, setSelectedClientId] = useState<string>('ALL');
   const [selectedStaffId, setSelectedStaffId] = useState<string>('ALL');
   const [selectedBehaviorId, setSelectedBehaviorId] = useState<string>('ALL');
-  const [activeTab, setActiveTab] = useState<'TRENDS' | 'HEATMAP' | 'ABC_CONTEXT' | 'REPORTS'>('TRENDS');
+  const [activeTab, setActiveTab] = useState<'TRENDS' | 'HEATMAP' | 'SCATTERPLOT' | 'ABC_CONTEXT' | 'REPORTS'>('TRENDS');
   const [isGeneratingNarrative, setIsGeneratingNarrative] = useState(false);
   const [generatedNarrative, setGeneratedNarrative] = useState('');
   
@@ -40,6 +41,7 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
         date: Date;
         sessionId: string;
         behaviorName: string;
+        timeOfDay: number; // Decimal hour for scatterplot
     })[] = [];
 
     // Filter sessions by date first
@@ -64,14 +66,16 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
             // Find behavior name from definition in session
             const behaviorDef = session.behaviors.find(b => b.id === log.behaviorId);
             const behaviorName = behaviorDef?.name || 'Unknown Behavior';
+            const logDate = new Date(log.timestamp);
 
             logs.push({
                 ...log,
                 clientName: session.clientName,
                 staffName: staff.find(s => s.id === session.staffId)?.name || 'Unknown',
-                date: sessionDate,
+                date: sessionDate, // Use session date for grouping usually, or log date for precision
                 sessionId: session.id,
-                behaviorName: behaviorName
+                behaviorName: behaviorName,
+                timeOfDay: logDate.getHours() + (logDate.getMinutes() / 60)
             });
         });
     });
@@ -103,14 +107,27 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
       // 7 days x 24 hours grid
       const grid = Array(7).fill(0).map(() => Array(24).fill(0));
       analyticalData.forEach(log => {
-          const day = log.date.getDay(); // 0-6
-          const hour = log.date.getHours(); // 0-23
+          const logDate = new Date(log.timestamp);
+          const day = logDate.getDay(); // 0-6
+          const hour = logDate.getHours(); // 0-23
           grid[day][hour] += 1;
       });
       return grid;
   }, [analyticalData]);
 
-  // 4. Staff Correlation Data
+  // 4. Scatterplot Data
+  const scatterData = useMemo(() => {
+      return analyticalData.map(log => ({
+          x: log.timeOfDay, // 14.5 = 2:30 PM
+          y: log.date.getTime(), // Y axis is date
+          z: (log.intensity || 1) * 20, // Bubble size based on intensity
+          intensity: log.intensity || 1,
+          name: log.behaviorName,
+          client: log.clientName
+      }));
+  }, [analyticalData]);
+
+  // 5. Staff Correlation Data
   const staffCorrelation = useMemo(() => {
       const grouped: Record<string, number> = {};
       analyticalData.forEach(log => {
@@ -148,7 +165,7 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
   const handleExportCSV = () => {
       const headers = "Date,Time,Client,Staff,Behavior,Intensity,Value\n";
       const rows = analyticalData.map(log => 
-          `${log.date.toLocaleDateString()},${log.date.toLocaleTimeString()},${log.clientName},${log.staffName},${log.behaviorName},${log.intensity || ''},${log.value}`
+          `${log.date.toLocaleDateString()},${new Date(log.timestamp).toLocaleTimeString()},${log.clientName},${log.staffName},${log.behaviorName},${log.intensity || ''},${log.value}`
       ).join("\n");
       
       const blob = new Blob([headers + rows], { type: 'text/csv' });
@@ -354,28 +371,34 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
       {/* 3. Main Analytical Content */}
       <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden min-h-[600px] flex flex-col">
           {/* Tabs */}
-          <div className="flex border-b border-stone-100 bg-stone-50">
+          <div className="flex border-b border-stone-100 bg-stone-50 overflow-x-auto">
               <button 
                   onClick={() => setActiveTab('TRENDS')}
-                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 ${activeTab === 'TRENDS' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
+                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 whitespace-nowrap ${activeTab === 'TRENDS' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
               >
                   <Activity size={16} className="mr-2" /> Trend Analysis
               </button>
               <button 
                   onClick={() => setActiveTab('HEATMAP')}
-                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 ${activeTab === 'HEATMAP' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
+                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 whitespace-nowrap ${activeTab === 'HEATMAP' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
               >
                   <Calendar size={16} className="mr-2" /> Temporal Heatmap
               </button>
               <button 
+                  onClick={() => setActiveTab('SCATTERPLOT')}
+                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 whitespace-nowrap ${activeTab === 'SCATTERPLOT' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
+              >
+                  <Grid size={16} className="mr-2" /> Scatterplot Analysis
+              </button>
+              <button 
                   onClick={() => setActiveTab('ABC_CONTEXT')}
-                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 ${activeTab === 'ABC_CONTEXT' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
+                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 whitespace-nowrap ${activeTab === 'ABC_CONTEXT' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
               >
                   <LayoutGrid size={16} className="mr-2" /> Context & ABC
               </button>
               <button 
                   onClick={() => setActiveTab('REPORTS')}
-                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 ${activeTab === 'REPORTS' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
+                  className={`px-6 py-4 text-sm font-bold flex items-center transition-colors border-b-2 whitespace-nowrap ${activeTab === 'REPORTS' ? 'border-indigo-600 text-indigo-600 bg-white' : 'border-transparent text-stone-500 hover:text-stone-700'}`}
               >
                   <FileText size={16} className="mr-2" /> Reports & AI
               </button>
@@ -488,6 +511,71 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
                                   </div>
                               ))}
                           </div>
+                      </div>
+                  </div>
+              )}
+
+              {/* --- TAB: SCATTERPLOT --- */}
+              {activeTab === 'SCATTERPLOT' && (
+                  <div className="space-y-6 animate-in fade-in slide-in-from-right-2">
+                      <div className="flex justify-between items-center">
+                          <h3 className="font-bold text-lg text-stone-800">Scatterplot Analysis</h3>
+                          <p className="text-xs text-stone-500">Correlation between Time of Day (X) and Date (Y)</p>
+                      </div>
+                      
+                      <div className="h-[500px] bg-white rounded-xl border border-stone-100 p-4 shadow-sm">
+                          <ResponsiveContainer width="100%" height="100%">
+                              <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
+                                  <CartesianGrid strokeDasharray="3 3" />
+                                  <XAxis 
+                                    type="number" 
+                                    dataKey="x" 
+                                    name="Time of Day" 
+                                    domain={[6, 22]} 
+                                    unit="h" 
+                                    tickCount={16}
+                                    tickFormatter={(val) => `${val}:00`}
+                                    tick={{fontSize: 10, fill: '#6B7280'}}
+                                  />
+                                  <YAxis 
+                                    type="number" 
+                                    dataKey="y" 
+                                    name="Date" 
+                                    domain={['auto', 'auto']}
+                                    tickFormatter={(val) => new Date(val).toLocaleDateString()}
+                                    tick={{fontSize: 10, fill: '#6B7280'}}
+                                  />
+                                  <ZAxis type="number" dataKey="z" range={[50, 400]} name="Intensity" />
+                                  <Tooltip 
+                                    cursor={{ strokeDasharray: '3 3' }} 
+                                    content={({ payload }) => {
+                                        if (payload && payload.length) {
+                                            const data = payload[0].payload;
+                                            return (
+                                                <div className="bg-white p-3 border border-stone-200 shadow-lg rounded-xl text-xs">
+                                                    <p className="font-bold text-stone-800 mb-1">{data.client}</p>
+                                                    <p className="text-indigo-600 font-bold">{data.name}</p>
+                                                    <p className="text-stone-500 mt-1">
+                                                        {new Date(data.y).toLocaleDateString()} @ {Math.floor(data.x)}:{Math.round((data.x % 1) * 60).toString().padStart(2, '0')}
+                                                    </p>
+                                                    <p className="text-stone-500">Intensity: {data.intensity}</p>
+                                                </div>
+                                            );
+                                        }
+                                        return null;
+                                    }}
+                                  />
+                                  <Scatter name="Behaviors" data={scatterData} fill="#8884d8" shape="circle">
+                                      {scatterData.map((entry, index) => (
+                                          <Cell key={`cell-${index}`} fill={entry.intensity > 5 ? '#EF4444' : '#6366F1'} />
+                                      ))}
+                                  </Scatter>
+                              </ScatterChart>
+                          </ResponsiveContainer>
+                      </div>
+                      <div className="flex justify-center text-xs text-stone-500 space-x-6">
+                          <div className="flex items-center"><span className="w-3 h-3 rounded-full bg-indigo-500 mr-2"></span> Low Intensity (1-5)</div>
+                          <div className="flex items-center"><span className="w-3 h-3 rounded-full bg-red-500 mr-2"></span> High Intensity (6-10)</div>
                       </div>
                   </div>
               )}
