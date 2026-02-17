@@ -174,7 +174,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange, onOpen
             title="Notifications"
         >
             <div className="relative flex-shrink-0 bg-white border-2 border-stone-800 p-1.5 rounded-full shadow-[2px_2px_0px_0px_#1E293B] group-hover:rotate-12 transition-transform">
-                <Bell size={18} strokeWidth={2.5} />
+                <Bell size={18} strokeWidth={2.5} className="text-stone-900" />
                 {unreadCount > 0 && (
                     <span className="absolute -top-1 -right-1 w-3 h-3 bg-secondary rounded-full border-2 border-stone-800 animate-bounce"></span>
                 )}

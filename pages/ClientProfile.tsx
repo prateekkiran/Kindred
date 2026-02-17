@@ -122,13 +122,16 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
       // Also scan logs to ensure we catch everything, even if definition is missing (fallback)
       const activeIds = new Set(filteredLogs.map(l => l.behaviorId));
       
-      // Mock definitions for fallback if session data is incomplete in prototype
-      if (activeIds.has('b1') && !behaviorMap.has('b1')) behaviorMap.set('b1', { id: 'b1', name: 'Tantrum', type: BehaviorType.DURATION, description: 'Mock Tantrum' });
-      if (activeIds.has('b2') && !behaviorMap.has('b2')) behaviorMap.set('b2', { id: 'b2', name: 'Aggression', type: BehaviorType.FREQUENCY, description: 'Mock Aggression' });
-
+      // If we have logs but no definition, create a fallback
       return Array.from(activeIds).map((id) => {
           const behaviorId = id as string;
-          return behaviorMap.get(behaviorId) || { id: behaviorId, name: 'Unknown Behavior', type: BehaviorType.FREQUENCY, description: '' };
+          // Fallback logic for legacy/mock IDs if needed, otherwise generic
+          if (!behaviorMap.has(behaviorId)) {
+              if (behaviorId === 'b1') return { id: 'b1', name: 'Tantrum (Legacy)', type: BehaviorType.DURATION, description: 'Legacy Data' };
+              if (behaviorId === 'b2') return { id: 'b2', name: 'Aggression (Legacy)', type: BehaviorType.FREQUENCY, description: 'Legacy Data' };
+              return { id: behaviorId, name: 'Unknown Behavior', type: BehaviorType.FREQUENCY, description: 'Definition missing from session record' };
+          }
+          return behaviorMap.get(behaviorId)!;
       });
   }, [clientSessions, filteredLogs]);
 
@@ -488,7 +491,7 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
                     </div>
                 </div>
 
-                {filteredLogs.length > 0 ? (
+                {uniqueBehaviors.length > 0 ? (
                     <>
                         {/* Metrics */}
                         <div className="grid grid-cols-3 gap-4">

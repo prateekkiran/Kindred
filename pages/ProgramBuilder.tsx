@@ -13,7 +13,8 @@ interface ProgramBuilderProps {
   clientId: string;
   onBack: () => void;
   programs: Program[];
-  setPrograms: React.Dispatch<React.SetStateAction<Program[]>>;
+  // Changed setPrograms to onUpdateProgram to handle single program persistence
+  onUpdateProgram: (program: Program) => void; 
   clients: Client[];
 }
 
@@ -56,7 +57,7 @@ const MASTERY_PRESETS = [
   { label: 'Maintenance', criteria: { percentage: 100, consecutiveSessions: 1, minTrials: 1 } },
 ];
 
-const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, programs, setPrograms, clients }) => {
+const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, programs, onUpdateProgram, clients }) => {
   const client = clients.find(c => c.id === clientId);
   const clientPrograms = programs.filter(p => p.clientId === clientId);
   
@@ -93,17 +94,21 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
           status: 'ACTIVE',
           targets: []
       };
-      setPrograms([...programs, newProgram]);
+      
+      onUpdateProgram(newProgram);
       setIsCreatingProgram(false);
       setNewProgramName('');
       setExpandedProgramId(newProgram.id);
   };
 
   const handleAddTarget = (progId: string, template?: any) => {
+      const programToUpdate = programs.find(p => p.id === progId);
+      if (!programToUpdate) return;
+
       const newTarget: Target = {
           id: Math.random().toString(),
           name: template ? template.name : 'New Target',
-          program: '', // populated on save or derived
+          program: programToUpdate.name, 
           programId: progId,
           type: template ? template.type : TargetType.DTT,
           status: 'IN_PROGRESS',
@@ -116,12 +121,12 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
                         undefined
       };
 
-      setPrograms(prev => prev.map(p => {
-          if (p.id === progId) {
-              return { ...p, targets: [...p.targets, newTarget] };
-          }
-          return p;
-      }));
+      const updatedProgram = {
+          ...programToUpdate,
+          targets: [...programToUpdate.targets, newTarget]
+      };
+
+      onUpdateProgram(updatedProgram);
       
       setExpandedProgramId(progId);
       setSelectedTargetId(newTarget.id);
@@ -130,6 +135,9 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
 
   const handleDuplicateTarget = () => {
       if (!activeTarget || !expandedProgramId) return;
+      const programToUpdate = programs.find(p => p.id === expandedProgramId);
+      if (!programToUpdate) return;
+
       const copy: Target = {
           ...activeTarget,
           id: Math.random().toString(),
@@ -137,49 +145,49 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
           trials: [] // Don't copy data
       };
       
-      setPrograms(prev => prev.map(p => {
-          if (p.id === expandedProgramId) {
-              return { ...p, targets: [...p.targets, copy] };
-          }
-          return p;
-      }));
+      const updatedProgram = {
+          ...programToUpdate,
+          targets: [...programToUpdate.targets, copy]
+      };
+      
+      onUpdateProgram(updatedProgram);
       setSelectedTargetId(copy.id);
   };
 
   const handleUpdateTarget = (field: keyof Target, value: any, nestedField?: string) => {
       if (!expandedProgramId || !selectedTargetId) return;
       
-      setPrograms(prev => prev.map(p => {
-          if (p.id === expandedProgramId) {
-              return {
-                  ...p,
-                  targets: p.targets.map(t => {
-                      if (t.id === selectedTargetId) {
-                          if (nestedField && field === 'targetConfig') {
-                              return { ...t, targetConfig: { ...t.targetConfig, [nestedField]: value } };
-                          }
-                          if (nestedField && field === 'masteryCriteria') {
-                              return { ...t, masteryCriteria: { ...t.masteryCriteria, [nestedField]: value } };
-                          }
-                          return { ...t, [field]: value };
-                      }
-                      return t;
-                  })
-              };
+      const programToUpdate = programs.find(p => p.id === expandedProgramId);
+      if (!programToUpdate) return;
+
+      const updatedTargets = programToUpdate.targets.map(t => {
+          if (t.id === selectedTargetId) {
+              if (nestedField && field === 'targetConfig') {
+                  return { ...t, targetConfig: { ...t.targetConfig, [nestedField]: value } };
+              }
+              if (nestedField && field === 'masteryCriteria') {
+                  return { ...t, masteryCriteria: { ...t.masteryCriteria, [nestedField]: value } };
+              }
+              return { ...t, [field]: value };
           }
-          return p;
-      }));
+          return t;
+      });
+
+      const updatedProgram = { ...programToUpdate, targets: updatedTargets };
+      onUpdateProgram(updatedProgram);
   };
 
   const handleDeleteTarget = () => {
       if (!expandedProgramId || !selectedTargetId) return;
+      const programToUpdate = programs.find(p => p.id === expandedProgramId);
+      if (!programToUpdate) return;
+
       if (confirm('Delete this target? Data cannot be recovered.')) {
-          setPrograms(prev => prev.map(p => {
-              if (p.id === expandedProgramId) {
-                  return { ...p, targets: p.targets.filter(t => t.id !== selectedTargetId) };
-              }
-              return p;
-          }));
+          const updatedProgram = {
+              ...programToUpdate,
+              targets: programToUpdate.targets.filter(t => t.id !== selectedTargetId)
+          };
+          onUpdateProgram(updatedProgram);
           setSelectedTargetId(null);
       }
   };
@@ -202,12 +210,11 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
               trials: []
           }));
 
-          setPrograms(prev => prev.map(p => {
-              if (p.id === activeProgram.id) {
-                  return { ...p, targets: [...p.targets, ...newTargets] };
-              }
-              return p;
-          }));
+          const updatedProgram = {
+              ...activeProgram,
+              targets: [...activeProgram.targets, ...newTargets]
+          };
+          onUpdateProgram(updatedProgram);
       }
       setIsGeneratingTargets(false);
   };

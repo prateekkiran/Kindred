@@ -393,8 +393,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
           p.targets.filter(t => t.status === 'IN_PROGRESS' || t.status === 'MAINTENANCE')
       );
 
+      // Use unique IDs for default behaviors to avoid analytics collision
       const defaultBehaviors = [
-          { id: 'b1', name: 'Maladaptive Behavior', type: BehaviorType.FREQUENCY, description: 'General tracking' }
+          { id: Math.random().toString(36).substr(2, 9), name: 'Maladaptive Behavior', type: BehaviorType.FREQUENCY, description: 'General tracking' }
       ];
 
       const createSession = (utcIso: string) => ({

@@ -1,18 +1,20 @@
 
 import React, { useState } from 'react';
-import { Save, RefreshCw, Trash2, Database, ShieldAlert, Clock, Lock, EyeOff, FileText, Activity, Palette, Moon, Sun } from 'lucide-react';
+import { Save, RefreshCw, Trash2, Database, ShieldAlert, Clock, Lock, EyeOff, FileText, Activity, Palette, Bell, CheckSquare, CreditCard } from 'lucide-react';
 import { getAuditLogs, CURRENT_USER } from '../services/securityService';
-import { SystemSettings } from '../types';
+import { SystemSettings, Staff, BillingConfig } from '../types';
+import SubscriptionManager from '../components/SubscriptionManager';
 
 interface SettingsProps {
     settings: SystemSettings;
     setSettings: React.Dispatch<React.SetStateAction<SystemSettings>>;
+    staff: Staff[];
 }
 
-const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
-  const [activeTab, setActiveTab] = useState<'GENERAL' | 'AUDIT'>('GENERAL');
+const Settings: React.FC<SettingsProps> = ({ settings, setSettings, staff }) => {
+  const [activeTab, setActiveTab] = useState<'GENERAL' | 'AUDIT' | 'NOTIFICATIONS' | 'SUBSCRIPTION'>('GENERAL');
   
-  // Local state for immediate feedback, though parent state is source of truth
+  // Local state for immediate feedback
   const [clinicName, setClinicName] = useState(settings.clinicName);
   const [otThreshold, setOtThreshold] = useState(settings.otThreshold);
   const [isSaving, setIsSaving] = useState(false);
@@ -36,8 +38,14 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
 
     setTimeout(() => {
         setIsSaving(false);
-        // Alert logic or toast would go here
     }, 1000);
+  };
+
+  const handleUpdateBilling = (config: BillingConfig) => {
+    setSettings(prev => ({
+        ...prev,
+        billing: config
+    }));
   };
 
   const handleThemeToggle = (mode: 'PLAYFUL' | 'CLINICAL' | 'FLAT' | 'EDITORIAL' | 'FLUID') => {
@@ -49,6 +57,17 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
           localStorage.clear();
           window.location.reload();
       }
+  };
+
+  const toggleNotification = (key: keyof typeof settings.notifications) => {
+      if (!settings.notifications) return;
+      setSettings(prev => ({
+          ...prev,
+          notifications: {
+              ...prev.notifications!,
+              [key]: !prev.notifications![key]
+          }
+      }));
   };
 
   return (
@@ -67,10 +86,22 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                     General
                 </button>
                 <button 
+                    onClick={() => setActiveTab('SUBSCRIPTION')}
+                    className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'SUBSCRIPTION' ? 'bg-white shadow text-indigo-600' : 'text-stone-500'}`}
+                >
+                    Billing
+                </button>
+                <button 
+                    onClick={() => setActiveTab('NOTIFICATIONS')}
+                    className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'NOTIFICATIONS' ? 'bg-white shadow text-indigo-600' : 'text-stone-500'}`}
+                >
+                    Alerts
+                </button>
+                <button 
                     onClick={() => setActiveTab('AUDIT')}
                     className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'AUDIT' ? 'bg-white shadow text-indigo-600' : 'text-stone-500'}`}
                 >
-                    Security & Audits
+                    Audits
                 </button>
             </div>
             {activeTab === 'GENERAL' && (
@@ -85,9 +116,8 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
         </div>
       </header>
 
-      {activeTab === 'GENERAL' ? (
+      {activeTab === 'GENERAL' && (
       <div className="grid grid-cols-1 gap-8 animate-in fade-in slide-in-from-left-4">
-          
           {/* THEME SELECTOR */}
           <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
@@ -186,7 +216,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
               </div>
           </div>
 
-          {/* General Settings */}
           <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
                   <Database size={20} className="mr-2 text-indigo-500" /> General Information
@@ -212,7 +241,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
               </div>
           </div>
 
-          {/* Compliance Rules */}
           <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
               <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
                   <ShieldAlert size={20} className="mr-2 text-amber-500" /> Operational Rules
@@ -240,94 +268,56 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                   </div>
               </div>
           </div>
+      </div>
+      )}
 
-          {/* HIPAA & Security Section */}
-          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
-              <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
-                  <Lock size={20} className="mr-2 text-indigo-600" /> HIPAA & Compliance
-              </h3>
-              
-              <div className="space-y-6">
-                  {/* Data Masking Toggle */}
-                  <div className="flex items-center justify-between p-4 bg-stone-50 rounded-xl border border-stone-100">
-                      <div className="flex items-start">
-                          <div className="bg-white p-2 rounded-lg border border-stone-200 mr-3 text-stone-500">
-                              <EyeOff size={18} />
-                          </div>
-                          <div>
-                              <p className="text-sm font-bold text-stone-800">Mask PHI by Default</p>
-                              <p className="text-xs text-stone-500 mt-0.5">Automatically apply privacy filters (aliases) when logging in.</p>
-                          </div>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                          <input type="checkbox" checked={maskPHIByDefault} onChange={e => setMaskPHIByDefault(e.target.checked)} className="sr-only peer" />
-                          <div className="w-11 h-6 bg-stone-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                      </label>
-                  </div>
+      {activeTab === 'SUBSCRIPTION' && (
+          <SubscriptionManager 
+            staff={staff} 
+            billing={settings.billing} 
+            onUpdateBilling={handleUpdateBilling} 
+          />
+      )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                          <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Session Auto-Lock (Minutes)</label>
-                          <div className="relative">
-                              <Clock size={16} className="absolute left-3 top-3 text-stone-400" />
-                              <input 
-                                  type="number" 
-                                  value={autoLockTimeout}
-                                  onChange={e => setAutoLockTimeout(Number(e.target.value))}
-                                  className="w-full pl-9 p-3 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-                              />
+      {activeTab === 'NOTIFICATIONS' && settings.notifications && (
+          <div className="animate-in fade-in slide-in-from-right-4">
+              <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+                  <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
+                      <Bell size={20} className="mr-2 text-indigo-500" /> Notification Engine Rules
+                  </h3>
+                  <p className="text-sm text-stone-500 mb-6">Configure which events trigger system-wide alerts.</p>
+                  
+                  <div className="space-y-4">
+                      {/* Billing Alerts */}
+                      <div className="p-4 bg-stone-50 rounded-xl border border-stone-100">
+                          <h4 className="text-xs font-bold text-stone-400 uppercase mb-3">Revenue Cycle</h4>
+                          <div className="space-y-3">
+                              <label className="flex items-center justify-between cursor-pointer group">
+                                  <div className="flex items-center">
+                                      <div className={`w-5 h-5 rounded border mr-3 flex items-center justify-center transition-colors ${settings.notifications.billing_denials ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-stone-300'}`}>
+                                          {settings.notifications.billing_denials && <CheckSquare size={14} className="text-white"/>}
+                                      </div>
+                                      <div>
+                                          <span className="text-sm font-bold text-stone-800">Claim Denials</span>
+                                          <p className="text-xs text-stone-500">Notify when a claim status changes to DENIED.</p>
+                                      </div>
+                                  </div>
+                                  <input type="checkbox" className="hidden" checked={settings.notifications.billing_denials} onChange={() => toggleNotification('billing_denials')} />
+                              </label>
                           </div>
-                      </div>
-                      <div>
-                          <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Audit Log Retention</label>
-                          <select 
-                              value={auditLogRetention}
-                              onChange={e => setAuditLogRetention(e.target.value)}
-                              className="w-full p-3 bg-stone-50 border border-stone-200 rounded-xl outline-none"
-                          >
-                              <option value="1_YEAR">1 Year</option>
-                              <option value="3_YEARS">3 Years</option>
-                              <option value="6_YEARS">6 Years</option>
-                              <option value="7_YEARS">7 Years (Recommended)</option>
-                          </select>
-                      </div>
-                  </div>
-
-                  <div className="p-4 bg-indigo-50 rounded-xl border border-indigo-100 flex items-start">
-                      <FileText size={18} className="text-indigo-600 mt-0.5 mr-3 flex-shrink-0" />
-                      <div>
-                          <h4 className="text-sm font-bold text-indigo-900">Audit Trail Active</h4>
-                          <p className="text-xs text-indigo-700 mt-1 leading-relaxed">
-                              Comprehensive logging is enabled. All access to Patient Health Information (PHI) is recorded, including user ID, timestamp, IP address, and specific resource accessed, in compliance with HIPAA Security Rule §164.312(b).
-                          </p>
                       </div>
                   </div>
               </div>
           </div>
+      )}
 
-          {/* Danger Zone */}
-          <div className="bg-red-50 p-6 rounded-2xl border border-red-100">
-              <h3 className="text-lg font-bold text-red-800 mb-2">Data Management</h3>
-              <p className="text-sm text-red-600 mb-4">Resetting data will clear all locally stored clients, sessions, and claims. This cannot be undone.</p>
-              <button 
-                onClick={handleClearData}
-                className="px-4 py-2 bg-white border border-red-200 text-red-600 font-bold rounded-lg hover:bg-red-100 transition-colors flex items-center"
-              >
-                  <Trash2 size={16} className="mr-2" /> Reset Application Data
-              </button>
-          </div>
-
-      </div>
-      ) : (
+      {activeTab === 'AUDIT' && (
           <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-[600px] animate-in fade-in slide-in-from-right-4">
               <div className="p-4 border-b border-stone-100 bg-stone-50 flex justify-between items-center">
                   <h3 className="font-bold text-stone-800 flex items-center">
                       <Activity size={18} className="mr-2 text-indigo-600" />
                       WORM Compliance Log
                   </h3>
-                  <div className="text-xs text-stone-500">
-                      Logged As: <span className="font-bold">{CURRENT_USER.name}</span> ({CURRENT_USER.role})
-                  </div>
               </div>
               <div className="flex-1 overflow-y-auto p-0">
                   <table className="w-full text-left">
@@ -337,7 +327,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                               <th className="p-4 w-32">Actor</th>
                               <th className="p-4 w-24">Action</th>
                               <th className="p-4">Details</th>
-                              <th className="p-4">Resource</th>
                           </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100 text-sm">
@@ -361,21 +350,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                                   </td>
                                   <td className="p-4">
                                       <p className="text-stone-800 mb-1">{log.details}</p>
-                                      {log.changes && (
-                                          <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs font-mono text-amber-800">
-                                              {log.changes.map((change, idx) => (
-                                                  <div key={idx} className="flex space-x-2">
-                                                      <span className="font-bold">{change.field}:</span>
-                                                      <span className="line-through text-red-400 opacity-70">"{change.oldValue}"</span>
-                                                      <span>→</span>
-                                                      <span className="text-emerald-600">"{change.newValue}"</span>
-                                                  </div>
-                                              ))}
-                                          </div>
-                                      )}
-                                  </td>
-                                  <td className="p-4 text-xs text-stone-500">
-                                      {log.resourceType} <span className="font-mono">#{log.resourceId}</span>
                                   </td>
                               </tr>
                           ))}

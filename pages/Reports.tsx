@@ -1,16 +1,27 @@
 
 import React, { useState } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend } from 'recharts';
-import { MOCK_STAFF, MOCK_STALLED_TARGETS, MOCK_OUTCOME_TRENDS } from '../mockData';
-import { BrainCircuit, AlertTriangle, TrendingUp, Users, HeartPulse } from 'lucide-react';
+import { Staff, StalledTarget, OutcomeData, Session, Client } from '../types';
+import { BrainCircuit, AlertTriangle, TrendingUp, HeartPulse, Activity } from 'lucide-react';
+import BehaviorAnalyticsDashboard from '../components/BehaviorAnalyticsDashboard';
+import { BlurFade, SpotlightCard } from '../components/ReactBits';
 
-const Reports: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'outcomes' | 'staff'>('outcomes');
+interface ReportsProps {
+    staffList: Staff[];
+    stalledTargets: StalledTarget[];
+    outcomeTrends: OutcomeData[];
+    // Added props for deep analytics
+    sessions?: Session[];
+    clients?: Client[];
+}
+
+const Reports: React.FC<ReportsProps> = ({ staffList, stalledTargets, outcomeTrends, sessions = [], clients = [] }) => {
+  const [activeTab, setActiveTab] = useState<'SKILLS' | 'BEHAVIOR' | 'STAFF'>('SKILLS');
 
   // Staff Burnout Classification
-  const highRiskStaff = MOCK_STAFF.filter(s => s.burnoutScore > 70).length;
-  const mediumRiskStaff = MOCK_STAFF.filter(s => s.burnoutScore > 40 && s.burnoutScore <= 70).length;
-  const lowRiskStaff = MOCK_STAFF.filter(s => s.burnoutScore <= 40).length;
+  const highRiskStaff = staffList.filter(s => s.burnoutScore > 70).length;
+  const mediumRiskStaff = staffList.filter(s => s.burnoutScore > 40 && s.burnoutScore <= 70).length;
+  const lowRiskStaff = staffList.filter(s => s.burnoutScore <= 40).length;
 
   const burnoutData = [
     { name: 'Low Risk', count: lowRiskStaff, fill: '#10B981' },
@@ -28,18 +39,27 @@ const Reports: React.FC = () => {
         
         <div className="flex bg-stone-100 p-1 rounded-xl">
            <button
-             onClick={() => setActiveTab('outcomes')}
+             onClick={() => setActiveTab('SKILLS')}
              className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center ${
-               activeTab === 'outcomes' ? 'bg-white text-indigo-600 shadow-sm' : 'text-stone-500 hover:text-stone-700'
+               activeTab === 'SKILLS' ? 'bg-white text-indigo-600 shadow-sm' : 'text-stone-500 hover:text-stone-700'
+             }`}
+           >
+             <TrendingUp size={16} className="mr-2" />
+             Skill Acquisition
+           </button>
+           <button
+             onClick={() => setActiveTab('BEHAVIOR')}
+             className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center ${
+               activeTab === 'BEHAVIOR' ? 'bg-white text-indigo-600 shadow-sm' : 'text-stone-500 hover:text-stone-700'
              }`}
            >
              <BrainCircuit size={16} className="mr-2" />
-             Clinical Intelligence
+             Behavior Analytics
            </button>
            <button
-             onClick={() => setActiveTab('staff')}
+             onClick={() => setActiveTab('STAFF')}
              className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center ${
-               activeTab === 'staff' ? 'bg-white text-indigo-600 shadow-sm' : 'text-stone-500 hover:text-stone-700'
+               activeTab === 'STAFF' ? 'bg-white text-indigo-600 shadow-sm' : 'text-stone-500 hover:text-stone-700'
              }`}
            >
              <HeartPulse size={16} className="mr-2" />
@@ -48,10 +68,12 @@ const Reports: React.FC = () => {
         </div>
       </header>
 
-      {activeTab === 'outcomes' && (
-        <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 space-y-6">
+      {/* TAB 1: SKILL ACQUISITION (Outcomes) */}
+      {activeTab === 'SKILLS' && (
+        <div className="space-y-6">
           
           {/* Main Trend Chart */}
+          <BlurFade delay={0.1}>
           <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
              <div className="flex justify-between items-center mb-6">
                 <div>
@@ -59,13 +81,13 @@ const Reports: React.FC = () => {
                   <p className="text-sm text-stone-500">Skills acquired vs. Skills in-progress across all clients.</p>
                 </div>
                 <div className="flex items-center space-x-2 bg-emerald-50 text-emerald-700 px-3 py-1 rounded-lg text-sm font-bold">
-                   <TrendingUp size={16} />
-                   <span>+12% this month</span>
+                   <Activity size={16} />
+                   <span>Live Analysis</span>
                 </div>
              </div>
              <div className="h-72">
                <ResponsiveContainer width="100%" height="100%">
-                 <AreaChart data={MOCK_OUTCOME_TRENDS} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                 <AreaChart data={outcomeTrends} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                    <defs>
                      <linearGradient id="colorMastered" x1="0" y1="0" x2="0" y2="1">
                        <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.1}/>
@@ -83,48 +105,65 @@ const Reports: React.FC = () => {
                </ResponsiveContainer>
              </div>
           </div>
+          </BlurFade>
 
           {/* AI Stalled Targets Detection */}
+          <BlurFade delay={0.2}>
           <div>
             <h3 className="text-lg font-bold text-stone-800 mb-4 flex items-center">
                <AlertTriangle size={20} className="text-amber-500 mr-2" />
                Stalled Targets (AI Detected)
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {MOCK_STALLED_TARGETS.map(target => (
-                 <div key={target.id} className="bg-white p-5 rounded-xl border-l-4 border-l-amber-500 border-y border-r border-stone-200 shadow-sm hover:shadow-md transition-shadow">
-                    <div className="flex justify-between items-start mb-2">
-                       <div>
-                          <h4 className="font-bold text-stone-800">{target.clientName}</h4>
-                          <p className="text-sm text-stone-600 font-medium">{target.targetName}</p>
-                       </div>
-                       <span className="bg-amber-100 text-amber-800 text-xs font-bold px-2 py-1 rounded">
-                          STUCK {target.daysStuck} DAYS
-                       </span>
-                    </div>
-                    <div className="mt-4 bg-indigo-50 p-3 rounded-lg">
-                       <p className="text-xs text-indigo-800 font-bold mb-1 flex items-center">
-                          <BrainCircuit size={12} className="mr-1" /> AI Recommendation
-                       </p>
-                       <p className="text-xs text-indigo-700 leading-relaxed">
-                          "{target.aiRecommendation}"
-                       </p>
-                    </div>
-                    <div className="mt-3 flex justify-end">
-                       <button className="text-stone-500 text-xs font-bold hover:text-stone-800 underline">View Clinical Data</button>
-                    </div>
-                 </div>
-              ))}
-            </div>
+            {stalledTargets.length === 0 ? (
+                <div className="bg-white p-8 rounded-xl border border-dashed border-stone-200 text-center text-stone-400">
+                    <p>No stalled targets detected. Great progress!</p>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {stalledTargets.map((target, idx) => (
+                    <SpotlightCard key={target.id} className="bg-white p-5 rounded-xl border-l-4 border-l-amber-500 border-y border-r border-stone-200 shadow-sm hover:shadow-md transition-shadow">
+                        <div className="flex justify-between items-start mb-2">
+                        <div>
+                            <h4 className="font-bold text-stone-800">{target.clientName}</h4>
+                            <p className="text-sm text-stone-600 font-medium">{target.targetName}</p>
+                        </div>
+                        <span className="bg-amber-100 text-amber-800 text-xs font-bold px-2 py-1 rounded">
+                            STUCK {target.daysStuck} DAYS
+                        </span>
+                        </div>
+                        <div className="mt-4 bg-indigo-50 p-3 rounded-lg">
+                        <p className="text-xs text-indigo-800 font-bold mb-1 flex items-center">
+                            <BrainCircuit size={12} className="mr-1" /> AI Recommendation
+                        </p>
+                        <p className="text-xs text-indigo-700 leading-relaxed">
+                            "{target.aiRecommendation}"
+                        </p>
+                        </div>
+                    </SpotlightCard>
+                ))}
+                </div>
+            )}
           </div>
+          </BlurFade>
         </div>
       )}
 
-      {activeTab === 'staff' && (
-        <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 grid grid-cols-1 lg:grid-cols-3 gap-6">
-          
-          {/* Burnout Overview */}
-          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm lg:col-span-2">
+      {/* TAB 2: BEHAVIOR ANALYTICS (Full View) */}
+      {activeTab === 'BEHAVIOR' && (
+          <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <BehaviorAnalyticsDashboard 
+                  sessions={sessions}
+                  clients={clients}
+                  staff={staffList}
+              />
+          </div>
+      )}
+
+      {/* TAB 3: STAFF HEALTH */}
+      {activeTab === 'STAFF' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <BlurFade delay={0.1}>
+          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm h-full">
              <h3 className="text-lg font-bold text-stone-800 mb-6">Staff Fatigue Risk Distribution</h3>
              <div className="h-64">
                <ResponsiveContainer width="100%" height="100%">
@@ -137,9 +176,10 @@ const Reports: React.FC = () => {
                </ResponsiveContainer>
              </div>
           </div>
+          </BlurFade>
 
-          {/* At Risk List */}
-          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+          <BlurFade delay={0.2}>
+          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm h-full">
              <div className="flex items-center mb-4">
                 <div className="p-2 bg-red-100 rounded-lg text-red-600 mr-3">
                    <HeartPulse size={20} />
@@ -149,19 +189,14 @@ const Reports: React.FC = () => {
                    <p className="text-xs text-stone-500">{highRiskStaff} requiring attention</p>
                 </div>
              </div>
-             
              <div className="space-y-4">
-                {MOCK_STAFF.filter(s => s.burnoutScore > 50).map(staff => (
+                {staffList.filter(s => s.burnoutScore > 50).map(staff => (
                    <div key={staff.id} className="border-b border-stone-100 pb-3 last:border-0 last:pb-0">
                       <div className="flex justify-between items-center mb-1">
                          <span className="font-bold text-sm text-stone-700">{staff.name}</span>
                          <span className={`text-xs font-bold px-1.5 py-0.5 rounded ${staff.burnoutScore > 70 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
                             Risk: {staff.burnoutScore}
                          </span>
-                      </div>
-                      <div className="flex justify-between text-xs text-stone-500">
-                         <span>{staff.weeklyHours} hrs/wk</span>
-                         <span>{staff.cancellationRate}% cancel rate</span>
                       </div>
                       <div className="w-full bg-stone-100 h-1.5 rounded-full mt-2">
                          <div 
@@ -172,11 +207,8 @@ const Reports: React.FC = () => {
                    </div>
                 ))}
              </div>
-             
-             <button className="w-full mt-6 py-2 border border-stone-200 rounded-lg text-sm font-bold text-stone-600 hover:bg-stone-50 transition-colors">
-                View Schedule Impact
-             </button>
           </div>
+          </BlurFade>
         </div>
       )}
     </div>

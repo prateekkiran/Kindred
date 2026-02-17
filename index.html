@@ -80,6 +80,7 @@
               'wiggle': 'wiggle 0.5s ease-in-out',
               'float': 'float 3s ease-in-out infinite',
               'bounce-in': 'bounceIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+              'gradient-text': 'gradientText 8s ease infinite',
             },
             keyframes: {
               pop: {
@@ -94,6 +95,10 @@
               float: {
                 '0%, 100%': { transform: 'translateY(0)' },
                 '50%': { transform: 'translateY(-5px)' },
+              },
+              gradientText: {
+                '0%, 100%': { 'background-position': '0% 50%' },
+                '50%': { 'background-position': '100% 50%' },
               }
             }
           }
@@ -467,10 +472,10 @@
         --bg-app: #0A0A0A; /* Deep Onyx */
         --color-primary: #FDE047; /* Cyber Yellow */
         
-        --shadow-pop: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-        --shadow-pop-hover: 0 35px 60px -15px rgba(0, 0, 0, 0.6);
-        --shadow-pop-active: 0 10px 20px -10px rgba(0, 0, 0, 0.5);
-        --shadow-pop-sm: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        --shadow-pop: 0 0 20px rgba(253, 224, 71, 0.2); /* Glow instead of shadow */
+        --shadow-pop-hover: 0 0 30px rgba(253, 224, 71, 0.4);
+        --shadow-pop-active: 0 0 10px rgba(253, 224, 71, 0.2);
+        --shadow-pop-sm: 0 0 10px rgba(253, 224, 71, 0.1);
         
         --ease-bouncy: cubic-bezier(0.22, 1, 0.36, 1); /* Liquid Ease */
       }
@@ -524,6 +529,7 @@
       [data-theme="FLUID"] .bg-stone-100 { background-color: #171717 !important; border-color: #262626 !important; } /* Charcoal */
       [data-theme="FLUID"] .bg-stone-200 { background-color: #262626 !important; border-color: #333 !important; }
       [data-theme="FLUID"] .border-stone-200, [data-theme="FLUID"] .border-stone-100 { border-color: rgba(255, 255, 255, 0.1) !important; }
+      [data-theme="FLUID"] .border-stone-800 { border-color: rgba(255, 255, 255, 0.2) !important; } /* Fix invisible borders */
 
       /* Primary Action Buttons */
       [data-theme="FLUID"] .bg-stone-900, [data-theme="FLUID"] .btn-candy {
@@ -580,9 +586,12 @@
     "react/": "https://aistudiocdn.com/react@^19.2.1/",
     "react": "https://aistudiocdn.com/react@^19.2.1",
     "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.1/",
+    "react-dom": "https://aistudiocdn.com/react-dom@^19.2.1",
     "marked": "https://aistudiocdn.com/marked@^15.0.6",
     "luxon": "https://aistudiocdn.com/luxon@^3.4.4",
-    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@^2.93.3"
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@^2.93.3?external=react,react-dom",
+    "zustand": "https://esm.sh/zustand@^4.5.0?external=react",
+    "@tanstack/react-query": "https://esm.sh/@tanstack/react-query@^5.18.1?external=react,react-dom"
   }
 }
 </script>

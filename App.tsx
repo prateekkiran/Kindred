@@ -1,5 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient, useUIStore } from './services/stateManager';
 import Navigation from './components/Navigation';
 import NotificationPanel from './components/NotificationPanel';
 import CommandPalette from './components/CommandPalette';
@@ -8,7 +10,6 @@ import Schedule from './pages/Schedule';
 import ClinicalFlow from './pages/ClinicalFlow';
 import Billing from './pages/Billing';
 import Compliance from './pages/Compliance';
-import Insights from './pages/Insights';
 import Clients from './pages/Clients';
 import ClientProfile from './pages/ClientProfile';
 import ProgramBuilder from './pages/ProgramBuilder';
@@ -22,83 +23,105 @@ import Offices from './pages/Offices';
 import FeeSchedule from './pages/FeeSchedule'; 
 import SessionNotes from './pages/SessionNotes';
 import NoteReviewModal from './components/NoteReviewModal';
+import Reports from './pages/Reports';
 import { AddSessionModal } from './components/AddSessionModal';
 import NewClientWizard from './components/NewClientWizard';
 import { calculateSessionRevenue } from './services/billingService'; 
 import { initSessionMonitor, CURRENT_USER } from './services/securityService'; 
-import { Lock, RefreshCw } from 'lucide-react';
+import { Lock, RefreshCw, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 import { getServiceDate, SYSTEM_TIMEZONE } from './services/dateUtils'; 
-import { fetchRefData } from './services/dataService'; 
+import { fetchRefData, upsertSession, upsertClaim, upsertClient, upsertStaff, upsertAuthorization, upsertProgram, upsertSettings, upsertUnavailability, deleteUnavailability, getFinancialTrends, getStalledTargets, getOutcomeTrends } from './services/dataService'; 
+import { generateNotifications } from './services/notificationService';
 
-// Keep Mock Imports for Fallback constants (like Arrays/Enums) if needed
 import { 
-  MOCK_NOTIFICATIONS, 
-  MOCK_PROGRAMS, 
-  MOCK_EVV_LOGS,
   MOCK_BEHAVIOR_LOGS,
-  MOCK_UNAVAILABILITY,
-  MOCK_WAITLIST,
-  MOCK_CLAIMS, // Import MOCK_CLAIMS
+  MOCK_WAITLIST
 } from './mockData';
-import { Session, Claim, Authorization, EVVLog, SessionStatus, ClaimStatus, Client, Program, Task, Staff, BehaviorLog, SystemSettings, Unavailability, WaitlistRequest, Notification, Payer, Office } from './types';
+import { Session, Claim, Authorization, EVVLog, SessionStatus, ClaimStatus, Client, Program, Task, Staff, BehaviorLog, SystemSettings, Unavailability, WaitlistRequest, Notification, Payer, Office, NotificationSettings } from './types';
 
-const App: React.FC = () => {
-  const [isLoading, setIsLoading] = useState(true); // Loading State
-  const [isCloudConnected, setIsCloudConnected] = useState(false); // Connectivity State
+// Helper to generate UUIDs compliant with Postgres
+const generateUUID = () => {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        return crypto.randomUUID();
+    }
+    // Fallback for older browsers
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+        var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+    });
+};
+
+const DEFAULT_NOTIFICATIONS_SETTINGS: NotificationSettings = {
+    billing_denials: true,
+    billing_high_value: true,
+    auth_expiry: true,
+    auth_low_units: true,
+    staff_burnout: true,
+    clinical_stalled: true
+};
+
+const Toast = () => {
+    const { toast, hideToast } = useUIStore();
+    if (!toast) return null;
+
+    const bgColors = {
+        success: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+        error: 'bg-red-50 border-red-200 text-red-800',
+        info: 'bg-indigo-50 border-indigo-200 text-indigo-800'
+    };
+
+    const Icons = {
+        success: CheckCircle2,
+        error: AlertTriangle,
+        info: Info
+    };
+
+    const Icon = Icons[toast.type];
+
+    return (
+        <div className={`fixed bottom-4 right-4 z-[100] px-4 py-3 rounded-xl border shadow-lg flex items-center animate-in slide-in-from-bottom-2 fade-in duration-300 ${bgColors[toast.type]}`} onClick={hideToast}>
+            <Icon size={18} className="mr-2" />
+            <span className="text-sm font-bold">{toast.message}</span>
+        </div>
+    );
+};
+
+const MainContent = () => {
+  const [isLoading, setIsLoading] = useState(true); 
+  const [isCloudConnected, setIsCloudConnected] = useState(false); 
   const [currentTab, setCurrentTab] = useState('dashboard');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null); 
   
-  // Navigation State
   const [viewMode, setViewMode] = useState<'LIST' | 'PROFILE' | 'PROGRAM'>('LIST');
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
+  const [navTargetId, setNavTargetId] = useState<string | null>(null); 
 
-  // Security State
   const [isLocked, setIsLocked] = useState(false);
 
   const [isNotificationPanelOpen, setIsNotificationPanelOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [notifications, setNotifications] = useState(MOCK_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   
-  // --- STATE ---
   const [clients, setClients] = useState<Client[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [offices, setOffices] = useState<Office[]>([]);
   const [payers, setPayers] = useState<Payer[]>([]);
   const [authorizations, setAuthorizations] = useState<Authorization[]>([]);
+  const [claims, setClaims] = useState<Claim[]>([]); 
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const [unavailability, setUnavailability] = useState<Unavailability[]>([]);
+  const [settings, setSettings] = useState<SystemSettings>({
+      rate97151: 100, rate97152: 70, rate97153: 80, rate97154: 40, rate97155: 120, 
+      rate97156: 110, rate97157: 50, rate97158: 60, otThreshold: 40, cancellationWindow: 24,
+      clinicName: 'Bright Future ABA', theme: 'EDITORIAL',
+      notifications: DEFAULT_NOTIFICATIONS_SETTINGS
+  });
 
-  // These still use mock/local for now as they are complex to seed/sync in Phase 1
-  const [programs, setPrograms] = useState<Program[]>(() => {
-      const saved = localStorage.getItem('programs');
-      return saved ? JSON.parse(saved) : MOCK_PROGRAMS;
-  });
-  const [claims, setClaims] = useState<Claim[]>(() => {
-      const saved = localStorage.getItem('claims');
-      return saved ? JSON.parse(saved) : MOCK_CLAIMS; // Use MOCK_CLAIMS as default
-  });
-  const [evvLogs, setEvvLogs] = useState<EVVLog[]>(MOCK_EVV_LOGS);
+  const [evvLogs, setEvvLogs] = useState<EVVLog[]>([]); 
   const [behaviorLogs, setBehaviorLogs] = useState<BehaviorLog[]>(MOCK_BEHAVIOR_LOGS);
-  const [unavailability, setUnavailability] = useState<Unavailability[]>(MOCK_UNAVAILABILITY);
   const [waitlist, setWaitlist] = useState<WaitlistRequest[]>(MOCK_WAITLIST);
-  
-  const [settings, setSettings] = useState<SystemSettings>(() => {
-      const saved = localStorage.getItem('settings');
-      return saved ? JSON.parse(saved) : {
-          rate97151: 100, 
-          rate97152: 70,  
-          rate97153: 80,  
-          rate97154: 40,  
-          rate97155: 120, 
-          rate97156: 110, 
-          rate97157: 50,  
-          rate97158: 60,  
-          otThreshold: 40,
-          cancellationWindow: 24,
-          clinicName: 'Bright Future ABA',
-          theme: 'EDITORIAL'
-      };
-  });
   
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sessionToReview, setSessionToReview] = useState<Session | null>(null);
@@ -106,34 +129,70 @@ const App: React.FC = () => {
   const [addSessionPrefill, setAddSessionPrefill] = useState<Partial<Session> | null>(null);
   const [isNewClientOpen, setIsNewClientOpen] = useState(false);
 
-  // --- HYDRATION ---
+  const { showToast } = useUIStore();
+
+  // Load Data
   useEffect(() => {
-      const load = async () => {
-          setIsLoading(true);
-          const data = await fetchRefData();
-          setClients(data.clients);
-          setStaff(data.staff);
-          setOffices(data.offices);
-          setPayers(data.payers);
-          setAuthorizations(data.authorizations);
-          setSessions(data.sessions);
-          setIsCloudConnected(!!data.isConnected);
-          setIsLoading(false);
-      };
-      load();
+      loadData();
   }, []);
 
-  // PERSISTENCE EFFECTS
-  useEffect(() => localStorage.setItem('programs', JSON.stringify(programs)), [programs]);
-  useEffect(() => localStorage.setItem('claims', JSON.stringify(claims)), [claims]);
-  useEffect(() => localStorage.setItem('settings', JSON.stringify(settings)), [settings]);
+  const loadData = async () => {
+      setIsLoading(true);
+      const data = await fetchRefData();
+      setClients(data.clients);
+      setStaff(data.staff);
+      setOffices(data.offices);
+      setPayers(data.payers);
+      setAuthorizations(data.authorizations);
+      setSessions(data.sessions);
+      setClaims(data.claims); 
+      setPrograms(data.programs);
+      setUnavailability(data.unavailability);
+      if (data.settings) setSettings(data.settings);
+      
+      setIsCloudConnected(!!data.isConnected);
+      setIsLoading(false);
+  };
 
-  // THEME APPLICATION EFFECT
+  // Notification Engine Trigger
+  useEffect(() => {
+      if (!isLoading) {
+          const generated = generateNotifications(
+              claims, 
+              authorizations, 
+              staff, 
+              sessions, 
+              settings.notifications || DEFAULT_NOTIFICATIONS_SETTINGS
+          );
+          setNotifications(generated);
+      }
+  }, [claims, authorizations, staff, sessions, settings.notifications, isLoading]);
+
+  const handleUpdateProgram = (program: Program) => {
+      setPrograms(prev => prev.map(p => p.id === program.id ? program : p));
+      if (!programs.find(p => p.id === program.id)) setPrograms(prev => [...prev, program]);
+      upsertProgram(program);
+  };
+
+  const handleUpdateSettings = (newSettings: SystemSettings) => {
+      setSettings(newSettings);
+      upsertSettings(newSettings);
+  };
+
+  const handleUpdateUnavailability = (blocks: Unavailability[], action: 'ADD' | 'REMOVE', id?: string) => {
+      if (action === 'ADD') {
+          setUnavailability(prev => [...prev, ...blocks]);
+          blocks.forEach(b => upsertUnavailability(b));
+      } else if (action === 'REMOVE' && id) {
+          setUnavailability(prev => prev.filter(u => u.id !== id));
+          deleteUnavailability(id);
+      }
+  };
+
   useEffect(() => {
       document.body.setAttribute('data-theme', settings.theme || 'EDITORIAL');
   }, [settings.theme]);
 
-  // Init Security Monitor
   useEffect(() => {
       const cleanup = initSessionMonitor(() => {
           setIsLocked(true);
@@ -141,7 +200,6 @@ const App: React.FC = () => {
       return cleanup;
   }, []);
 
-  // Dynamic Task Generation
   const generateTasks = (): Task[] => {
       const tasks: Task[] = [];
       sessions.forEach(s => {
@@ -173,9 +231,26 @@ const App: React.FC = () => {
 
   const tasks = generateTasks();
 
+  const handleTaskClick = (task: Task) => {
+      if (task.type === 'SIGNATURE') {
+          setNavTargetId(task.id);
+          setCurrentTab('notes');
+      } else if (task.type === 'BILLING') {
+          setNavTargetId(task.id);
+          setCurrentTab('billing');
+      }
+  };
+
   const handleNotificationClick = (notification: Notification) => {
+    // Optimistically mark read
     setNotifications(prev => prev.map(n => n.id === notification.id ? { ...n, isRead: true } : n));
     setIsNotificationPanelOpen(false);
+    
+    // Navigate based on context
+    if (notification.resourceId) {
+        setNavTargetId(notification.resourceId);
+    }
+
     switch (notification.category) {
         case 'BILLING':
             if (notification.title.toLowerCase().includes('auth')) {
@@ -190,6 +265,9 @@ const App: React.FC = () => {
         case 'SCHEDULING':
             setCurrentTab('schedule');
             break;
+        case 'CLINICAL':
+            setCurrentTab('notes');
+            break;
         default:
             setCurrentTab('dashboard');
     }
@@ -197,25 +275,23 @@ const App: React.FC = () => {
 
   const handleStartSession = (sessionId: string) => {
     setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, status: SessionStatus.IN_PROGRESS } : s));
+    const session = sessions.find(s => s.id === sessionId);
+    if (session) upsertSession({ ...session, status: SessionStatus.IN_PROGRESS });
     setActiveSessionId(sessionId);
     setCurrentTab('clinical');
   };
 
-  const handleSessionComplete = (session: Session) => {
-    const updatedSessions = sessions.map(s => 
-      s.id === session.id ? { 
-        ...s, 
+  const handleSessionComplete = async (session: Session) => {
+    const updatedSession = { 
+        ...session, 
         status: SessionStatus.COMPLETED, 
-        behaviorLogs: session.behaviorLogs, 
-        targets: session.targets, 
-        notes: session.notes,
         signedByBCBA: false,
         paidAmount: 0 
-      } : s
-    );
-    setSessions(updatedSessions);
-    
+    };
+
+    setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
     setBehaviorLogs(prev => [...prev, ...session.behaviorLogs]);
+    await upsertSession(updatedSession);
 
     const client = clients.find(c => c.id === session.clientId);
     const payer = payers.find(p => p.name === client?.payerName);
@@ -224,13 +300,12 @@ const App: React.FC = () => {
     let serviceDate = new Date(session.startTime).toISOString().split('T')[0]; 
     if (client && client.officeIds && client.officeIds.length > 0) {
         const clientOffice = offices.find(o => o.id === client.officeIds[0]);
-        if (clientOffice) {
-            serviceDate = getServiceDate(session.startTime, clientOffice.timezone);
-        }
+        if (clientOffice) serviceDate = getServiceDate(session.startTime, clientOffice.timezone);
     }
 
+    // FIX: Generate valid UUID for Claims to ensure DB persistence
     const newClaim: Claim = {
-      id: `c_${Math.random().toString(36).substr(2, 6)}`,
+      id: generateUUID(),
       sessionId: session.id,
       clientName: session.clientName,
       dateOfService: serviceDate,
@@ -242,10 +317,12 @@ const App: React.FC = () => {
       cptCode: session.serviceCode || '97153',
       denialPrediction: undefined
     };
+    
     setClaims(prev => [newClaim, ...prev]);
+    await upsertClaim(newClaim);
 
     const newEVV: EVVLog = {
-      id: `e_${Math.random().toString(36).substr(2, 6)}`,
+      id: generateUUID(),
       sessionId: session.id,
       staffName: staff.find(s => s.id === session.staffId)?.name || 'Unknown Provider', 
       clientName: session.clientName,
@@ -263,26 +340,33 @@ const App: React.FC = () => {
   };
 
   const handleUpdateSession = (updatedSession: Session, scope: 'SINGLE' | 'SERIES' = 'SINGLE') => {
-      // Optimistic update
-      if (scope === 'SINGLE' || !updatedSession.seriesId) {
-          setSessions(prev => prev.map(s => s.id === updatedSession.id ? updatedSession : s));
-      } else {
-          // Series logic placeholder
-          setSessions(prev => prev.map(s => s.id === updatedSession.id ? updatedSession : s));
-      }
+      setSessions(prev => prev.map(s => s.id === updatedSession.id ? updatedSession : s));
+      upsertSession(updatedSession);
   };
 
-  const handleAddSessionSave = (sessionData: Session | Session[]) => {
+  const handleBulkUpdateSessions = (updatedSessions: Session[]) => {
+      // 1. Atomic State Update to prevent UI jitter
+      setSessions(prev => {
+          const updatesMap = new Map(updatedSessions.map(s => [s.id, s]));
+          return prev.map(s => updatesMap.get(s.id) || s);
+      });
+      // 2. Persist All
+      updatedSessions.forEach(s => upsertSession(s));
+
+      showToast(`Successfully signed ${updatedSessions.length} session notes.`, 'success');
+  };
+
+  const handleAddSessionSave = async (sessionData: Session | Session[]) => {
       if (Array.isArray(sessionData)) {
           setSessions(prev => [...prev, ...sessionData]);
+          await Promise.all(sessionData.map(s => upsertSession(s)));
       } else {
           setSessions(prev => [...prev, sessionData]);
+          await upsertSession(sessionData);
       }
       setIsAddSessionOpen(false);
       setAddSessionPrefill(null);
   }
-
-  // --- RENDERING ---
 
   if (isLoading) {
       return (
@@ -326,16 +410,14 @@ const App: React.FC = () => {
       );
   }
 
-  // Helper to render content based on tab
   const renderContent = () => {
-    // Nested Routes for Clients
     if (currentTab === 'clients' && selectedClientId) {
        if (viewMode === 'PROGRAM') {
           return <ProgramBuilder 
             clientId={selectedClientId} 
             onBack={() => setViewMode('PROFILE')} 
             programs={programs}
-            setPrograms={setPrograms}
+            onUpdateProgram={handleUpdateProgram} 
             clients={clients}
           />;
        }
@@ -352,13 +434,15 @@ const App: React.FC = () => {
                 onBack={() => { setSelectedClientId(null); setViewMode('LIST'); }} 
                 onEditProgram={() => setViewMode('PROGRAM')}
                 onScheduleSession={() => { setAddSessionPrefill({clientId: client.id}); setIsAddSessionOpen(true); }}
-                onUpdateClient={(c) => setClients(prev => prev.map(cl => cl.id === c.id ? c : cl))}
+                onUpdateClient={(c) => {
+                    setClients(prev => prev.map(cl => cl.id === c.id ? c : cl));
+                    upsertClient(c); 
+                }}
              />;
           }
        }
     }
 
-    // Nested Routes for Staff
     if (currentTab === 'staff') {
         if (selectedStaffId) {
             const selectedStaff = staff.find(s => s.id === selectedStaffId);
@@ -366,7 +450,10 @@ const App: React.FC = () => {
                 return <StaffProfile 
                     staff={selectedStaff}
                     onBack={() => setSelectedStaffId(null)}
-                    onUpdateStaff={(s) => setStaff(prev => prev.map(st => st.id === s.id ? s : st))}
+                    onUpdateStaff={(s) => {
+                        setStaff(prev => prev.map(st => st.id === s.id ? s : st));
+                        upsertStaff(s); 
+                    }}
                     clients={clients}
                     offices={offices} 
                     sessions={sessions}
@@ -375,8 +462,14 @@ const App: React.FC = () => {
         }
         return <StaffPage 
             staffList={staff} 
-            onUpdateStaff={(s) => setStaff(prev => prev.map(st => st.id === s.id ? s : st))} 
-            onAddStaff={(s) => setStaff(prev => [...prev, s])}
+            onUpdateStaff={(s) => {
+                setStaff(prev => prev.map(st => st.id === s.id ? s : st));
+                upsertStaff(s); 
+            }} 
+            onAddStaff={(s) => {
+                setStaff(prev => [...prev, s]);
+                upsertStaff(s); 
+            }}
             sessions={sessions}
             unavailability={unavailability}
             settings={settings}
@@ -391,8 +484,9 @@ const App: React.FC = () => {
           claims={claims} 
           tasks={tasks}
           onStartSession={handleStartSession}
-          onTaskClick={() => {}} 
+          onTaskClick={handleTaskClick} 
           isCloudConnected={isCloudConnected}
+          revenueData={getFinancialTrends(claims)} 
         />;
       case 'clients':
         return <Clients 
@@ -411,12 +505,21 @@ const App: React.FC = () => {
           onDeleteSession={(id) => setSessions(prev => prev.filter(s => s.id !== id))}
           onUpdateSession={handleUpdateSession}
           unavailability={unavailability}
-          setUnavailability={setUnavailability}
+          setUnavailability={(action) => {
+              if (typeof action === 'function') {
+                  const newUnavail = action(unavailability);
+                  setUnavailability(newUnavail);
+              } 
+          }}
+          onAddUnavailability={(u) => handleUpdateUnavailability([u], 'ADD')}
+          onRemoveUnavailability={(id) => handleUpdateUnavailability([], 'REMOVE', id)}
           waitlist={waitlist}
           isPrivacyMode={isPrivacyMode}
           programs={programs} 
-          // Passing these handlers down
-          onUpdateStaff={(updatedStaff) => setStaff(prev => prev.map(s => s.id === updatedStaff.id ? updatedStaff : s))}
+          onUpdateStaff={(updatedStaff) => {
+              setStaff(prev => prev.map(s => s.id === updatedStaff.id ? updatedStaff : s));
+              upsertStaff(updatedStaff); 
+          }}
         />;
       case 'clinical':
         const sessionToRun = sessions.find(s => s.id === activeSessionId) || null;
@@ -427,7 +530,12 @@ const App: React.FC = () => {
           onSessionComplete={handleSessionComplete}
         />;
       case 'notes':
-        return <SessionNotes sessions={sessions} onUpdateSession={handleUpdateSession} />;
+        return <SessionNotes 
+            sessions={sessions} 
+            onUpdateSession={handleUpdateSession}
+            onBulkUpdate={handleBulkUpdateSessions}
+            initialSessionId={navTargetId} 
+        />;
       case 'billing':
         return <Billing 
             claims={claims} 
@@ -437,9 +545,18 @@ const App: React.FC = () => {
             clients={clients}
             payers={payers}
             isPrivacyMode={isPrivacyMode}
+            onNavigate={(tab, id) => { setCurrentTab(tab); if(id) setNavTargetId(id); }} 
+            onUpdateSession={handleUpdateSession}
+            initialClaimId={navTargetId}
         />;
       case 'insights':
-        return <Insights sessions={sessions} clients={clients} staff={staff} />;
+        return <Reports 
+            staffList={staff}
+            stalledTargets={getStalledTargets(sessions, programs)}
+            outcomeTrends={getOutcomeTrends(sessions)}
+            sessions={sessions}
+            clients={clients}
+        />;
       case 'compliance':
         return <Compliance authorizations={authorizations} evvLogs={evvLogs} />;
       case 'payroll':
@@ -456,12 +573,23 @@ const App: React.FC = () => {
       case 'payers':
         return <Payers payers={payers} setPayers={setPayers} />;
       case 'rates':
-        return <FeeSchedule settings={settings} setSettings={setSettings} />;
+        return <FeeSchedule settings={settings} setSettings={handleUpdateSettings} />;
       case 'settings':
-        return <Settings settings={settings} setSettings={setSettings} />;
+        return <Settings 
+            settings={settings} 
+            setSettings={handleUpdateSettings} 
+            staff={staff}
+        />;
       
       default:
-        return <Dashboard sessions={sessions} claims={claims} tasks={tasks} onStartSession={handleStartSession} isCloudConnected={isCloudConnected} />;
+        return <Dashboard 
+            sessions={sessions} 
+            claims={claims} 
+            tasks={tasks} 
+            onStartSession={handleStartSession} 
+            isCloudConnected={isCloudConnected} 
+            revenueData={getFinancialTrends(claims)} 
+        />;
     }
   };
 
@@ -469,7 +597,7 @@ const App: React.FC = () => {
     <div className="flex h-screen bg-background font-sans text-foreground">
       <Navigation 
         currentTab={currentTab} 
-        onTabChange={(tab) => { setCurrentTab(tab); setSelectedClientId(null); setSelectedStaffId(null); setViewMode('LIST'); }} 
+        onTabChange={(tab) => { setCurrentTab(tab); setSelectedClientId(null); setSelectedStaffId(null); setViewMode('LIST'); setNavTargetId(null); }} 
         onOpenNotifications={() => setIsNotificationPanelOpen(true)}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         unreadCount={notifications.filter(n => !n.isRead).length}
@@ -506,14 +634,21 @@ const App: React.FC = () => {
         payers={payers}
         programs={programs}
         offices={offices} 
-        // Pass handlers here too, just in case standalone sessions are added
-        onUpdateStaff={(updatedStaff) => setStaff(prev => prev.map(s => s.id === updatedStaff.id ? updatedStaff : s))}
+        onUpdateStaff={(updatedStaff) => {
+            setStaff(prev => prev.map(s => s.id === updatedStaff.id ? updatedStaff : s));
+            upsertStaff(updatedStaff);
+        }}
       />
 
       <NewClientWizard 
         isOpen={isNewClientOpen} 
         onClose={() => setIsNewClientOpen(false)} 
-        onSave={(c, a) => { setClients(prev => [...prev, c]); setAuthorizations(prev => [...prev, a]); }} 
+        onSave={(c, a) => { 
+            setClients(prev => [...prev, c]); 
+            setAuthorizations(prev => [...prev, a]); 
+            upsertClient(c);
+            upsertAuthorization(a);
+        }} 
         offices={offices} 
       />
 
@@ -529,8 +664,18 @@ const App: React.FC = () => {
             onRequestChanges={() => { setSessionToReview(null); alert("Feedback sent."); }}
           />
       )}
+      
+      <Toast />
     </div>
   );
 };
+
+const App: React.FC = () => {
+    return (
+        <QueryClientProvider client={queryClient}>
+            <MainContent />
+        </QueryClientProvider>
+    );
+}
 
 export default App;

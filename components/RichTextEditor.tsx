@@ -12,6 +12,7 @@ interface RichTextEditorProps {
   placeholder?: string;
   className?: string;
   readOnly?: boolean;
+  initialView?: 'EDIT' | 'PREVIEW' | 'SPLIT';
 }
 
 // Expose a ref type for parent components to insert text
@@ -19,9 +20,16 @@ export interface RichTextEditorHandle {
   insertAtCursor: (text: string) => void;
 }
 
-const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, onChange, placeholder, className, readOnly = false }, ref) => {
+const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
+  value, 
+  onChange, 
+  placeholder, 
+  className, 
+  readOnly = false,
+  initialView = 'EDIT'
+}, ref) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [viewMode, setViewMode] = useState<'EDIT' | 'PREVIEW' | 'SPLIT'>('EDIT');
+  const [viewMode, setViewMode] = useState<'EDIT' | 'PREVIEW' | 'SPLIT'>(initialView);
 
   // Force Preview mode if readOnly
   useEffect(() => {
@@ -138,7 +146,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
 
   const RenderedContent = () => (
     <div 
-      className={`prose prose-sm max-w-none p-4 h-full overflow-y-auto text-stone-800 ${readOnly ? 'bg-stone-50 cursor-not-allowed' : 'bg-white'}`}
+      className={`prose prose-sm max-w-none p-8 h-full overflow-y-auto text-stone-800 leading-relaxed ${readOnly ? 'cursor-not-allowed' : ''}`}
       dangerouslySetInnerHTML={{ __html: marked.parse(value) as string }} 
     />
   );
@@ -225,8 +233,9 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 placeholder={placeholder}
-                className={`w-full p-4 resize-none outline-none text-sm leading-relaxed text-stone-800 font-mono bg-white
-                    ${viewMode === 'SPLIT' ? 'w-1/2 border-r border-stone-100' : 'w-full'}
+                className={`resize-none outline-none text-sm leading-relaxed text-stone-800 bg-white
+                    ${viewMode === 'SPLIT' ? 'w-1/2 border-r-2 border-stone-200' : 'w-full'}
+                    p-8
                 `}
                 spellCheck={false}
               />
@@ -234,7 +243,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
 
           {/* Preview Pane - Shown if ReadOnly OR Preview Mode OR Split Mode */}
           {(readOnly || viewMode === 'PREVIEW' || viewMode === 'SPLIT') && (
-              <div className={`${viewMode === 'SPLIT' && !readOnly ? 'w-1/2' : 'w-full'} bg-stone-50/30`}>
+              <div className={`${viewMode === 'SPLIT' && !readOnly ? 'w-1/2' : 'w-full'} bg-stone-50/50`}>
                   <RenderedContent />
               </div>
           )}

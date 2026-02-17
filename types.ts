@@ -1,5 +1,25 @@
 
 // Settings
+export interface NotificationSettings {
+  billing_denials: boolean;
+  billing_high_value: boolean;
+  auth_expiry: boolean;
+  auth_low_units: boolean;
+  staff_burnout: boolean;
+  clinical_stalled: boolean;
+}
+
+export type SubscriptionTier = 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE';
+export type SubscriptionStatus = 'ACTIVE' | 'PAST_DUE' | 'TRIALING' | 'CANCELLED';
+
+export interface BillingConfig {
+  tier: SubscriptionTier;
+  status: SubscriptionStatus;
+  seats: number;
+  nextBillingDate: string;
+  autoRenew: boolean;
+}
+
 export interface SystemSettings {
   // CPT Rate defaults
   rate97151?: number; // Assessment
@@ -17,6 +37,12 @@ export interface SystemSettings {
   
   // Theme
   theme?: 'PLAYFUL' | 'CLINICAL' | 'FLAT' | 'EDITORIAL' | 'FLUID';
+  
+  // Notification Config
+  notifications?: NotificationSettings;
+
+  // Billing
+  billing?: BillingConfig;
 }
 
 export enum SessionStatus {
@@ -328,6 +354,9 @@ export interface Claim {
   submissionDate?: string;
   denialPrediction?: DenialPrediction;
   payments?: Payment[];
+  // NEW: Enterprise RCM AI Fields
+  aiRiskScore?: number; // 0-100, where 100 is high risk of denial
+  aiRiskReason?: string;
 }
 
 export interface EVVLog {
@@ -381,6 +410,7 @@ export interface Notification {
   isRead: boolean;
   category: 'BILLING' | 'STAFF' | 'SCHEDULING' | 'CLINICAL';
   actionLabel?: string;
+  resourceId?: string; // Helpful for navigation
 }
 
 export interface ClientDocument {

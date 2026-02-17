@@ -246,7 +246,7 @@ export const MOCK_PAYERS: Payer[] = [
 ];
 
 export const MOCK_PROGRAMS: Program[] = [
-  // --- CLIENT 1: LIAM J. (DTT & NET) ---
+  // ... (Programs)
   {
     id: 'prog1_liam',
     clientId: '1',
@@ -298,8 +298,7 @@ export const MOCK_PROGRAMS: Program[] = [
         }
     ]
   },
-
-  // --- CLIENT 2: EMMA S. (FLUENCY & INTERVAL) ---
+  // ... other programs
   {
     id: 'prog1_emma',
     clientId: '2',
@@ -353,8 +352,6 @@ export const MOCK_PROGRAMS: Program[] = [
         }
     ]
   },
-
-  // --- CLIENT 3: NOAH B. (DURATION & FREQUENCY) ---
   {
     id: 'prog1_noah',
     clientId: '3',
@@ -419,7 +416,11 @@ const generateTodaySessions = (): Session[] => {
             status: SessionStatus.COMPLETED, // Done
             notes: 'Client was cooperative. Ran DTT programs for tacting.',
             targets: [MOCK_PROGRAMS[0].targets[0]],
-            behaviors: [],
+            // FIX: Added behavior definitions so logs can be mapped in analytics
+            behaviors: [
+                { id: 'b1', name: 'Tantrum', type: BehaviorType.DURATION, description: 'Crying with drop to floor' },
+                { id: 'b2', name: 'Aggression', type: BehaviorType.FREQUENCY, description: 'Hitting/Kicking' }
+            ],
             behaviorLogs: MOCK_BEHAVIOR_LOGS,
             burnoutRiskScore: 15,
             travelMinutes: 20,
@@ -499,7 +500,7 @@ const generateTodaySessions = (): Session[] => {
             status: SessionStatus.COMPLETED,
             notes: 'High frequency of elopement today. Antecedent intervention ineffective.',
             targets: [MOCK_PROGRAMS[4].targets[0]],
-            behaviors: [],
+            behaviors: [{ id: 'b3', name: 'Elopement', type: BehaviorType.FREQUENCY, description: 'Running away' }],
             behaviorLogs: [],
             burnoutRiskScore: 45,
             travelMinutes: 30,
@@ -511,7 +512,6 @@ const generateTodaySessions = (): Session[] => {
 export const MOCK_SESSIONS: Session[] = generateTodaySessions();
 
 export const MOCK_CLAIMS: Claim[] = [
-  // ... (Billing Data)
   {
     id: 'c1',
     sessionId: 's6',
@@ -524,10 +524,8 @@ export const MOCK_CLAIMS: Claim[] = [
     payer: 'UnitedHealth',
     cptCode: '97153'
   },
-  // ... (More claims)
 ];
 
-// --- COMPLIANCE DATA FOR RENEWAL REPORT ---
 export const MOCK_AUTHORIZATIONS: Authorization[] = [
   {
     id: 'auth1',
@@ -537,9 +535,9 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     payer: 'BlueCross BlueShield',
     serviceCode: '97153',
     totalHours: 1000,
-    usedHours: 985, // 98.5% - Critical for Renewal
+    usedHours: 985,
     startDate: '2023-01-01',
-    endDate: new Date(new Date().setDate(new Date().getDate() + 10)).toISOString(), // Expires soon
+    endDate: new Date(new Date().setDate(new Date().getDate() + 10)).toISOString(),
     status: 'EXHAUSTED',
     notes: 'High utilization due to summer intensity increase.'
   },
@@ -551,7 +549,7 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     payer: 'Medicaid',
     serviceCode: '97153',
     totalHours: 600,
-    usedHours: 540, // 90% - Warning
+    usedHours: 540,
     startDate: '2023-03-01',
     endDate: new Date(new Date().setMonth(new Date().getMonth() + 2)).toISOString(),
     status: 'WARNING'
@@ -564,9 +562,9 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     payer: 'UnitedHealth',
     serviceCode: '97153',
     totalHours: 800,
-    usedHours: 200, // Low utilization
+    usedHours: 200,
     startDate: '2023-06-01',
-    endDate: new Date(new Date().setDate(new Date().getDate() + 25)).toISOString(), // Expires in 25 days
+    endDate: new Date(new Date().setDate(new Date().getDate() + 25)).toISOString(),
     status: 'ACTIVE'
   },
   {
@@ -575,7 +573,7 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     clientId: '1',
     clientName: 'Liam J.',
     payer: 'BlueCross BlueShield',
-    serviceCode: '97155', // Supervision
+    serviceCode: '97155',
     totalHours: 200,
     usedHours: 45,
     startDate: '2023-01-01',
@@ -604,7 +602,7 @@ export const MOCK_EVV_LOGS: EVVLog[] = [
     clientName: 'Emma S.',
     checkInTime: new Date(new Date().setDate(new Date().getDate() - 5)).toISOString(),
     checkOutTime: new Date(new Date().setDate(new Date().getDate() - 5)).toISOString(),
-    gpsMatch: false, // GPS Mismatch
+    gpsMatch: false,
     signatureCaptured: true,
     status: 'NON_COMPLIANT',
     locationName: 'Park (Unknown)'
@@ -617,7 +615,7 @@ export const MOCK_EVV_LOGS: EVVLog[] = [
     checkInTime: new Date(new Date().setDate(new Date().getDate() - 2)).toISOString(),
     checkOutTime: new Date(new Date().setDate(new Date().getDate() - 2)).toISOString(),
     gpsMatch: true,
-    signatureCaptured: false, // Missing Sig
+    signatureCaptured: false,
     status: 'MISSING_DATA',
     locationName: 'Home'
   }
@@ -740,7 +738,6 @@ export const MOCK_OUTCOME_TRENDS: OutcomeData[] = [
 ];
 
 export const generateHistoricalSessions = (): Session[] => {
-    // Generate some past sessions for charts
     const sessions: Session[] = [];
     const now = new Date();
     for(let i=0; i<30; i++) {

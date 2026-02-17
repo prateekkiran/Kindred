@@ -253,6 +253,84 @@ export const analyzeDenialWithThinking = async (claim: Claim): Promise<any> => {
   }
 };
 
+export const predictClaimRisk = async (claim: Claim, notes: string): Promise<{ riskScore: number, riskReason: string }> => {
+    if (!API_KEY) return { riskScore: 15, riskReason: "Mock Analysis: Low risk detected. Documentation length adequate." };
+
+    const prompt = `
+        You are a Predictive Claims Engine for an insurance clearinghouse.
+        Assess the probability of denial for this claim BEFORE submission.
+        
+        Claim Details:
+        - Payer: ${claim.payer}
+        - CPT Code: ${claim.cptCode}
+        - Service Date: ${claim.dateOfService}
+        
+        Clinical Note Excerpt:
+        "${notes.substring(0, 500)}..."
+        
+        Task:
+        1. Evaluate if the clinical note supports the CPT code (Medical Necessity).
+        2. Check for common red flags (e.g., subjective language, missing start/stop times - assume times are in metadata).
+        3. Assign a Risk Score (0-100) where 100 is certain denial.
+        
+        Return JSON ONLY:
+        {
+            "riskScore": number,
+            "riskReason": "string"
+        }
+    `;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: { responseMimeType: 'application/json' }
+        });
+        return JSON.parse(response.text || '{"riskScore": 0, "riskReason": "Error"}');
+    } catch (error) {
+        console.error("Predictive Risk Error", error);
+        return { riskScore: 0, riskReason: "AI Analysis Failed" };
+    }
+};
+
+export const suggestCoding = async (session: Session): Promise<{ code: string, modifiers: string[], reasoning: string }> => {
+    if (!API_KEY) return { code: '97153', modifiers: [], reasoning: "Mock: Standard RBT session detected." };
+
+    const prompt = `
+        You are a Certified Professional Coder (CPC) specializing in Behavioral Health.
+        Recommend the appropriate CPT code and modifiers for this session.
+        
+        Session Data:
+        - Duration: ${session.durationMinutes} minutes
+        - Note Content: "${session.notes.substring(0, 300)}..."
+        - Staff Role: Inferred (check if note mentions 'protocol modification' or 'supervision')
+        
+        Rules:
+        - 97153: Adaptive Behavior Treatment (Direct)
+        - 97155: Protocol Modification (Master's Level/BCBA)
+        - 97151: Assessment
+        
+        Return JSON ONLY:
+        {
+            "code": "string",
+            "modifiers": ["string"],
+            "reasoning": "string"
+        }
+    `;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: { responseMimeType: 'application/json' }
+        });
+        return JSON.parse(response.text || '{}');
+    } catch (error) {
+        console.error("Auto-Coding Error", error);
+        return { code: '', modifiers: [], reasoning: "AI Service Unavailable" };
+    }
+};
+
 export const generateAppealLetter = async (claim: Claim, denialReason: string): Promise<string> => {
     if (!API_KEY) return "Mock Appeal Letter: To Whom It May Concern, we dispute the denial of claim...";
 

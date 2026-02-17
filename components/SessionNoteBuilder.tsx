@@ -207,15 +207,16 @@ const SessionNoteBuilder: React.FC<SessionNoteBuilderProps> = ({
         </div>
 
         <div className="flex flex-1 overflow-hidden">
-            {/* Main Editor Area */}
-            <div className="flex-1 p-0 flex flex-col min-w-0 bg-white">
+            {/* Main Editor Area - Updated for Page/Canvas look */}
+            <div className="flex-1 p-6 flex flex-col min-w-0 bg-stone-50/50">
                 <RichTextEditor 
                     ref={editorRef}
                     value={noteValue} 
                     onChange={onChange}
                     placeholder={readOnly ? "No notes recorded." : "Start typing or select a template..."}
-                    className="flex-1 border-none rounded-none shadow-none"
+                    className="flex-1 h-full shadow-sm" // Removed 'border-none' to keep card look inside the canvas
                     readOnly={readOnly}
+                    initialView="EDIT"
                 />
             </div>
 
