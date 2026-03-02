@@ -687,7 +687,6 @@ const Insights: React.FC<InsightsProps> = ({ sessions, clients, staff }) => {
                                     onChange={(val) => setReportResult(val)}
                                     placeholder="Report content..."
                                     className="border-none shadow-none h-full"
-                                    initialView="EDIT"
                                 />
                               </div>
                           </div>

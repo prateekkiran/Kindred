@@ -1,127 +1,228 @@
 
 -- =================================================================
 -- SEED DATA SCRIPT (RESET & POPULATE)
--- Generates 90 days of history for Analytics Verification
 -- =================================================================
 
--- 1. EXTENSIONS
+-- 1. Enable extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- 2. CLEANUP
-TRUNCATE TABLE public.trials, public.behavior_logs, public.claims, public.evv_logs, public.sessions, public.authorizations, public.targets, public.programs, public.clients, public.staff, public.payers, public.offices CASCADE;
+-- 2. TEARDOWN (Drop existing tables to ensure clean schema)
+DROP TABLE IF EXISTS public.behavior_logs CASCADE;
+DROP TABLE IF EXISTS public.claims CASCADE;
+DROP TABLE IF EXISTS public.evv_logs CASCADE;
+DROP TABLE IF EXISTS public.sessions CASCADE;
+DROP TABLE IF EXISTS public.authorizations CASCADE;
+DROP TABLE IF EXISTS public.clients CASCADE;
+DROP TABLE IF EXISTS public.staff CASCADE;
+DROP TABLE IF EXISTS public.payers CASCADE;
+DROP TABLE IF EXISTS public.offices CASCADE;
+-- Also drop these if they were created manually to ensure clean slate, though we won't re-seed them here as they aren't in original seed logic
+DROP TABLE IF EXISTS public.programs CASCADE;
+DROP TABLE IF EXISTS public.targets CASCADE;
+DROP TABLE IF EXISTS public.trials CASCADE;
+DROP TABLE IF EXISTS public.audit_logs CASCADE;
 
--- 3. REFERENCE DATA (Offices, Payers, Staff)
+-- 3. SCHEMA CREATION (Fresh copy with all required columns)
 
--- OFFICES
-INSERT INTO public.offices (id, name, address, timezone) VALUES
-(uuid_generate_v4(), 'North County Clinic', '123 Medical Center Dr', 'America/Chicago'),
-(uuid_generate_v4(), 'Downtown Center', '450 Main St', 'America/Chicago');
+CREATE TABLE public.offices (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name TEXT NOT NULL,
+    address TEXT,
+    phone TEXT,
+    email TEXT,
+    timezone TEXT DEFAULT 'America/New_York',
+    status TEXT DEFAULT 'ACTIVE',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.offices ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.offices FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- PAYERS
-INSERT INTO public.payers (id, name, type, filing_limit_days) VALUES
-(uuid_generate_v4(), 'BlueCross BlueShield', 'COMMERCIAL', 90),
-(uuid_generate_v4(), 'Medicaid', 'MEDICAID', 365),
-(uuid_generate_v4(), 'UnitedHealth', 'COMMERCIAL', 180);
+CREATE TABLE public.payers (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name TEXT NOT NULL,
+    type TEXT CHECK (type IN ('COMMERCIAL', 'MEDICAID', 'SCHOOL', 'PRIVATE')),
+    payer_id TEXT,
+    filing_limit_days INTEGER DEFAULT 90,
+    rates JSONB DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.payers ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.payers FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- STAFF
-INSERT INTO public.staff (id, name, role, burnout_score, weekly_hours_cap, email) VALUES
-(uuid_generate_v4(), 'Sarah L.', 'RBT', 25, 40, 'sarah@kindred.app'),
-(uuid_generate_v4(), 'Mike T.', 'RBT', 82, 35, 'mike@kindred.app'),
-(uuid_generate_v4(), 'Jessica R.', 'RBT', 45, 30, 'jessica@kindred.app'),
-(uuid_generate_v4(), 'Dr. Smith', 'BCBA', 60, 50, 'dr.smith@kindred.app');
+CREATE TABLE public.staff (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name TEXT NOT NULL,
+    role TEXT CHECK (role IN ('RBT', 'BCBA', 'ADMIN')),
+    burnout_score INTEGER DEFAULT 0,
+    weekly_hours_cap INTEGER DEFAULT 40,
+    cancellation_rate NUMERIC DEFAULT 0,
+    email TEXT,
+    office_ids TEXT[] DEFAULT '{}',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.staff ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.staff FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- CLIENTS
-INSERT INTO public.clients (id, name, diagnosis, payer_name, status, office_ids) VALUES
-(uuid_generate_v4(), 'Liam J.', 'ASD Level 2', 'BlueCross BlueShield', 'ACTIVE', ARRAY[(SELECT id FROM public.offices LIMIT 1)]),
-(uuid_generate_v4(), 'Emma S.', 'ASD Level 1', 'Medicaid', 'ACTIVE', ARRAY[(SELECT id FROM public.offices LIMIT 1)]),
-(uuid_generate_v4(), 'Noah B.', 'ASD Level 3', 'UnitedHealth', 'ACTIVE', ARRAY[(SELECT id FROM public.offices LIMIT 1)]);
+CREATE TABLE public.clients (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name TEXT NOT NULL,
+    alias TEXT,
+    dob DATE,
+    guardian_name TEXT,
+    diagnosis TEXT,
+    icd10 TEXT,
+    payer_name TEXT,
+    primary_payer_id UUID REFERENCES public.payers(id),
+    status TEXT DEFAULT 'ACTIVE',
+    office_ids TEXT[] DEFAULT '{}',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()),
+    authorized_hours NUMERIC DEFAULT 0,
+    used_hours NUMERIC DEFAULT 0,
+    intake_date DATE DEFAULT CURRENT_DATE
+);
+ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.clients FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- 4. CLINICAL STRUCTURE (Programs & Targets)
+CREATE TABLE public.authorizations (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    client_id UUID REFERENCES public.clients(id),
+    auth_number TEXT,
+    service_code TEXT,
+    total_hours NUMERIC,
+    used_hours NUMERIC DEFAULT 0,
+    start_date DATE,
+    end_date DATE,
+    status TEXT DEFAULT 'ACTIVE',
+    payer TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.authorizations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.authorizations FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
-INSERT INTO public.programs (id, client_id, name, domain, status)
-SELECT uuid_generate_v4(), id, 'Communication', 'Communication', 'ACTIVE' FROM public.clients;
+CREATE TABLE public.sessions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    client_id UUID REFERENCES public.clients(id),
+    staff_id UUID REFERENCES public.staff(id),
+    start_time TIMESTAMP WITH TIME ZONE,
+    duration_minutes INTEGER,
+    status TEXT CHECK (status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
+    service_code TEXT,
+    notes TEXT,
+    signed_by_bcba BOOLEAN DEFAULT FALSE,
+    travel_minutes INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.sessions FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
-INSERT INTO public.programs (id, client_id, name, domain, status)
-SELECT uuid_generate_v4(), id, 'Behavior Reduction', 'Maladaptive', 'ACTIVE' FROM public.clients;
+CREATE TABLE public.behavior_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    session_id UUID REFERENCES public.sessions(id),
+    behavior_id TEXT,
+    value NUMERIC,
+    intensity INTEGER,
+    timestamp TIMESTAMP WITH TIME ZONE,
+    logged_by UUID REFERENCES public.staff(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.behavior_logs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.behavior_logs FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- Targets for each program
-INSERT INTO public.targets (id, program_id, name, type, status)
-SELECT uuid_generate_v4(), id, 'Mand for Item', 'DTT', 'IN_PROGRESS' FROM public.programs WHERE name = 'Communication';
+CREATE TABLE public.claims (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    session_id UUID REFERENCES public.sessions(id),
+    amount NUMERIC,
+    status TEXT DEFAULT 'DRAFT',
+    payer_name TEXT,
+    submitted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.claims ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.claims FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
-INSERT INTO public.targets (id, program_id, name, type, status)
-SELECT uuid_generate_v4(), id, 'Non-Compliance', 'FREQUENCY', 'IN_PROGRESS' FROM public.programs WHERE name = 'Behavior Reduction';
+CREATE TABLE public.evv_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    session_id UUID REFERENCES public.sessions(id),
+    staff_name TEXT,
+    client_name TEXT,
+    check_in_time TIMESTAMP WITH TIME ZONE,
+    check_out_time TIMESTAMP WITH TIME ZONE,
+    gps_match BOOLEAN DEFAULT FALSE,
+    signature_captured BOOLEAN DEFAULT FALSE,
+    status TEXT,
+    location_name TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
+);
+ALTER TABLE public.evv_logs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users full access" ON public.evv_logs FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- 5. HISTORICAL SESSION GENERATION (Last 90 Days)
--- This block generates ~200 sessions spread across the last 90 days
-INSERT INTO public.sessions (id, client_id, staff_id, start_time, duration_minutes, status, service_code, signed_by_bcba)
-SELECT
+-- 4. INSERT DATA
+
+-- OFFICES (5)
+INSERT INTO public.offices (id, name, address, timezone, status) VALUES
+(uuid_generate_v4(), 'Sunrise Autism Center', '100 Sunshine Blvd, Miami, FL', 'America/New_York', 'ACTIVE'),
+(uuid_generate_v4(), 'Evergreen Therapy', '200 Pine St, Seattle, WA', 'America/Los_Angeles', 'ACTIVE'),
+(uuid_generate_v4(), 'Blue Ridge ABA', '300 Mountain Rd, Asheville, NC', 'America/New_York', 'ACTIVE'),
+(uuid_generate_v4(), 'Golden Gate Behavioral', '400 Bridge Ln, San Francisco, CA', 'America/Los_Angeles', 'ACTIVE'),
+(uuid_generate_v4(), 'Lone Star Learning', '500 Cowboy Way, Austin, TX', 'America/Chicago', 'ACTIVE');
+
+-- PAYERS (5)
+INSERT INTO public.payers (id, name, type, payer_id, filing_limit_days) VALUES
+(uuid_generate_v4(), 'BlueCross BlueShield', 'COMMERCIAL', 'BCBS-001', 90),
+(uuid_generate_v4(), 'Aetna Better Health', 'COMMERCIAL', 'AET-002', 90),
+(uuid_generate_v4(), 'Cigna Behavioral', 'COMMERCIAL', 'CIG-003', 90),
+(uuid_generate_v4(), 'UnitedHealthcare', 'COMMERCIAL', 'UHC-004', 180),
+(uuid_generate_v4(), 'State Medicaid', 'MEDICAID', 'MED-005', 365);
+
+-- STAFF (5)
+INSERT INTO public.staff (id, name, role, email, burnout_score, weekly_hours_cap, cancellation_rate) VALUES
+(uuid_generate_v4(), 'Dr. Emily Carter', 'BCBA', 'emily@kindred.app', 45, 40, 0),
+(uuid_generate_v4(), 'James Wilson', 'RBT', 'james@kindred.app', 20, 30, 2),
+(uuid_generate_v4(), 'Sarah Martinez', 'RBT', 'sarah@kindred.app', 65, 35, 5),
+(uuid_generate_v4(), 'Michael Chen', 'BCBA', 'michael@kindred.app', 30, 40, 1),
+(uuid_generate_v4(), 'Jessica Taylor', 'RBT', 'jessica@kindred.app', 10, 25, 0);
+
+-- CLIENTS (5)
+INSERT INTO public.clients (id, name, diagnosis, payer_name, status, office_ids, authorized_hours, used_hours, dob) VALUES
+(uuid_generate_v4(), 'Liam Johnson', 'ASD Level 2', 'BlueCross BlueShield', 'ACTIVE', 
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Sunrise Autism Center' LIMIT 1)], 20, 12, '2016-05-14'),
+(uuid_generate_v4(), 'Olivia Smith', 'ASD Level 1', 'Aetna Better Health', 'ACTIVE', 
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Evergreen Therapy' LIMIT 1)], 15, 5, '2018-02-20'),
+(uuid_generate_v4(), 'Noah Williams', 'ASD Level 3', 'Cigna Behavioral', 'ACTIVE', 
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Blue Ridge ABA' LIMIT 1)], 30, 28, '2015-11-10'),
+(uuid_generate_v4(), 'Emma Brown', 'ASD Level 2', 'UnitedHealthcare', 'ACTIVE', 
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Golden Gate Behavioral' LIMIT 1)], 25, 10, '2017-07-07'),
+(uuid_generate_v4(), 'Ava Jones', 'ASD Level 1', 'State Medicaid', 'ACTIVE', 
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Lone Star Learning' LIMIT 1)], 10, 2, '2019-01-01');
+
+-- SESSIONS (15)
+-- Generating 15 sessions by crossing staff and clients.
+INSERT INTO public.sessions (id, client_id, staff_id, start_time, duration_minutes, status, service_code, notes, created_at)
+SELECT 
     uuid_generate_v4(),
     c.id,
     s.id,
-    -- Random date in last 90 days at 9AM or 2PM
-    (CURRENT_DATE - (random() * 90)::int * INTERVAL '1 day') + (CASE WHEN random() > 0.5 THEN INTERVAL '9 hours' ELSE INTERVAL '14 hours' END),
-    120, -- 2 hours
-    'COMPLETED',
+    -- Spread sessions over the next 5 days
+    NOW() + (interval '1 day' * (row_number() OVER (ORDER BY c.id) % 5)) + (interval '1 hour' * (row_number() OVER (ORDER BY s.id) % 8)),
+    CASE WHEN (row_number() OVER (ORDER BY c.id) % 2) = 0 THEN 120 ELSE 60 END, -- Mix of 1hr and 2hr
+    'SCHEDULED',
     '97153',
-    (random() > 0.1) -- 90% signed
+    'Session generated by seed script.',
+    NOW()
 FROM public.clients c
 CROSS JOIN public.staff s
-WHERE s.role = 'RBT' -- Only assign RBTs
-LIMIT 200;
+LIMIT 15;
 
--- 6. CLAIMS GENERATION
--- One claim per session
-INSERT INTO public.claims (id, session_id, amount, status, payer_name, created_at, date_of_service)
-SELECT 
-    uuid_generate_v4(),
-    id,
-    (duration_minutes / 15) * 20, -- Rough calc $80/hr
-    CASE 
-        WHEN random() < 0.7 THEN 'PAID'
-        WHEN random() < 0.9 THEN 'SUBMITTED'
-        ELSE 'DENIED'
-    END,
-    'BlueCross BlueShield', -- Simplified
-    created_at,
-    start_time::date
-FROM public.sessions;
-
--- 7. TRIALS & LOGS (For Charts)
--- Generate 5-10 trials per session
-INSERT INTO public.trials (id, session_id, target_id, response, timestamp, recorded_by)
-SELECT
-    uuid_generate_v4(),
-    sess.id,
-    t.id,
-    CASE WHEN random() > 0.3 THEN 'CORRECT' ELSE 'INCORRECT' END,
-    -- FIX: Explicit cast to BIGINT for the timestamp column
-    (extract(epoch from sess.start_time) + (random() * 7200))::bigint,
-    sess.staff_id
-FROM public.sessions sess
-JOIN public.programs p ON p.client_id = sess.client_id
-JOIN public.targets t ON t.program_id = p.id
-WHERE t.type = 'DTT';
-
--- Stalled Targets Simulation (Failures for specific client)
--- Force 'INCORRECT' for Emma's targets recently
-UPDATE public.trials 
-SET response = 'INCORRECT' 
-FROM public.sessions s, public.clients c
-WHERE trials.session_id = s.id 
-AND s.client_id = c.id 
-AND c.name = 'Emma S.'
-AND s.start_time > (NOW() - INTERVAL '14 days');
-
--- 8. AUTHORIZATIONS
+-- AUTHORIZATIONS (5)
 INSERT INTO public.authorizations (id, client_id, payer, service_code, total_hours, used_hours, start_date, end_date, status)
 SELECT 
     uuid_generate_v4(),
     id,
     payer_name,
     '97153',
-    1000,
-    floor(random() * 800),
-    '2024-01-01',
-    '2024-12-31',
+    authorized_hours * 26, -- 6 months roughly
+    used_hours,
+    CURRENT_DATE,
+    CURRENT_DATE + INTERVAL '6 months',
     'ACTIVE'
 FROM public.clients;

@@ -10,17 +10,6 @@ interface PaymentModalProps {
   onSave: (payment: Payment) => void;
 }
 
-// Helper to generate UUIDs
-const generateUUID = () => {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-        return crypto.randomUUID();
-    }
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-        var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
-        return v.toString(16);
-    });
-};
-
 const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, claim, onSave }) => {
   const [amount, setAmount] = useState<number>(claim.amount - (claim.paidAmount || 0));
   const [reference, setReference] = useState('');
@@ -33,7 +22,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, claim, onS
     if (amount <= 0) return;
     
     const newPayment: Payment = {
-      id: generateUUID(),
+      id: Math.random().toString(),
       claimId: claim.id,
       amount,
       date,

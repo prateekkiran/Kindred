@@ -2,13 +2,17 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 // Credentials provided by user
-const SUPABASE_URL = 'https://gmmieqdkfhpsavouonfz.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_AIPftlW76BWeS7pQJlAVaQ_zS_OnkT7';
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 let supabaseInstance: SupabaseClient | null = null;
 
 export const getSupabase = (): SupabaseClient | null => {
   if (supabaseInstance) return supabaseInstance;
+
+  if (!SUPABASE_URL || !SUPABASE_KEY || SUPABASE_URL.includes('your-project-id')) {
+    return null;
+  }
 
   try {
     supabaseInstance = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -26,7 +30,7 @@ export const getSupabase = (): SupabaseClient | null => {
 
 // Helper to check configuration status
 export const isSupabaseConfigured = (): boolean => {
-  return true; // We have hardcoded keys now
+  return !!(SUPABASE_URL && SUPABASE_KEY && !SUPABASE_URL.includes('your-project-id'));
 };
 
 export const supabase = getSupabase();

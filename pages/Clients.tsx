@@ -4,7 +4,6 @@ import { ChevronRight, FileText, Activity, ShieldCheck, User, LayoutGrid, List, 
 import NewClientWizard from '../components/NewClientWizard';
 import { Client } from '../types';
 import { Cat, Dog, Rabbit, Bird, Fish, Turtle, Bug, Snail } from 'lucide-react';
-import { BlurFade } from '../components/ReactBits';
 
 const ANIMALS = [
   { id: 'cat', icon: Cat, color: 'bg-orange-100 text-orange-600' },
@@ -131,14 +130,13 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
                       </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
-                      {filteredClients.map((client, idx) => {
+                      {filteredClients.map(client => {
                           const utilization = Math.round((client.usedHours / client.authorizedHours) * 100);
                           return (
                               <tr 
                                   key={client.id} 
                                   onClick={() => onSelectClient(client.id)}
-                                  className="hover:bg-stone-50 cursor-pointer transition-colors group animate-in fade-in"
-                                  style={{ animationDelay: `${idx * 0.05}s` }}
+                                  className="hover:bg-stone-50 cursor-pointer transition-colors group"
                               >
                                   <td className="p-4">
                                       <div className="flex items-center">
@@ -184,11 +182,11 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
           </div>
       ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-6">
-            {filteredClients.map((client, idx) => {
+            {filteredClients.map(client => {
               const utilization = Math.round((client.usedHours / client.authorizedHours) * 100);
               return (
-                <BlurFade key={client.id} delay={idx * 0.05}>
                 <div 
+                    key={client.id} 
                     className="bg-white rounded-2xl border border-stone-200 shadow-sm hover:shadow-md transition-all cursor-pointer group"
                     onClick={() => onSelectClient(client.id)}
                 >
@@ -231,7 +229,6 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
                      <span className="group-hover:translate-x-1 transition-transform">View Profile →</span>
                   </div>
                 </div>
-                </BlurFade>
               );
             })}
           </div>

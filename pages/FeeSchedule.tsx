@@ -2,7 +2,6 @@
 import React, { useState } from 'react';
 import { SystemSettings } from '../types';
 import { DollarSign, Save, RefreshCw, Hash, FileText, Info } from 'lucide-react';
-import { RateAdjustmentModal } from '../components/RateAdjustmentModal';
 
 interface FeeScheduleProps {
   settings: SystemSettings;
@@ -11,17 +10,11 @@ interface FeeScheduleProps {
 
 const FeeSchedule: React.FC<FeeScheduleProps> = ({ settings, setSettings }) => {
   const [isSaving, setIsSaving] = useState(false);
-  const [isRateWizardOpen, setIsRateWizardOpen] = useState(false);
 
   // Local state handling for inputs before save (optional, but good practice)
   // For simplicity here, we update parent state directly but show a "Save" simulation
   const handleRateChange = (key: keyof SystemSettings, value: number) => {
       setSettings(prev => ({ ...prev, [key]: value }));
-  };
-
-  const handleBulkRateUpdate = (updates: Partial<SystemSettings>) => {
-      setSettings(prev => ({ ...prev, ...updates }));
-      // Optional: Auto-save or wait for user to click Save
   };
 
   const handleSave = () => {
@@ -179,22 +172,12 @@ const FeeSchedule: React.FC<FeeScheduleProps> = ({ settings, setSettings }) => {
                   <p className="text-xs text-stone-500 mb-4">
                       Apply a percentage increase across all standard rates.
                   </p>
-                  <button 
-                    onClick={() => setIsRateWizardOpen(true)}
-                    className="w-full bg-stone-100 text-stone-600 text-xs font-bold py-2 rounded-lg hover:bg-stone-200 transition-colors"
-                  >
+                  <button className="w-full bg-stone-100 text-stone-600 text-xs font-bold py-2 rounded-lg hover:bg-stone-200 transition-colors">
                       Run Rate Adjustment Wizard
                   </button>
               </div>
           </div>
       </div>
-
-      <RateAdjustmentModal 
-        isOpen={isRateWizardOpen}
-        onClose={() => setIsRateWizardOpen(false)}
-        settings={settings}
-        onApply={handleBulkRateUpdate}
-      />
     </div>
   );
 };

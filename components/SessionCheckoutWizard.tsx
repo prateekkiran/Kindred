@@ -1,9 +1,9 @@
 
 import React, { useState } from 'react';
 import { Session, SignatureDetails } from '../types';
-import { CheckCircle2, PenTool, Calendar, ChevronRight, ChevronLeft, ShieldCheck, UserCheck, User, MapPin, Clock, Smartphone, Tag, FileWarning, LocateFixed, Wand2, Sparkles } from 'lucide-react';
+import { CheckCircle2, PenTool, Calendar, ChevronRight, ChevronLeft, ShieldCheck, UserCheck, User, MapPin, Clock, Smartphone, Tag, FileWarning, LocateFixed } from 'lucide-react';
 import SessionNoteBuilder from './SessionNoteBuilder';
-import { generateSessionNote, suggestCoding } from '../services/geminiService';
+import { generateSessionNote } from '../services/geminiService';
 
 interface SessionCheckoutWizardProps {
   session: Session;
@@ -34,10 +34,6 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
   // Coding Adjustment State
   const [activeCode, setActiveCode] = useState(session.serviceCode || '97153');
   const [activeModifiers, setActiveModifiers] = useState<string[]>(session.modifiers || []);
-  
-  // AI Auto-Coding State
-  const [isAutoCoding, setIsAutoCoding] = useState(false);
-  const [autoCodingReason, setAutoCodingReason] = useState<string | null>(null);
 
   // Step 1: Data Review Logic
   const trialCount = session.targets.reduce((acc, t) => acc + t.trials.length, 0);
@@ -73,17 +69,6 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
     const note = await generateSessionNote(session);
     onUpdateSession({ notes: note });
     setIsGeneratingNote(false);
-  };
-
-  const handleAutoCode = async () => {
-      setIsAutoCoding(true);
-      const result = await suggestCoding(session);
-      if (result.code) {
-          setActiveCode(result.code);
-          setActiveModifiers(result.modifiers || []);
-          setAutoCodingReason(result.reasoning);
-      }
-      setIsAutoCoding(false);
   };
 
   const toggleModifier = (mod: string) => {
@@ -207,26 +192,9 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
 
                     {/* Coding Adjustment Block */}
                     <div className="bg-white p-4 rounded-xl border border-stone-200 flex-shrink-0">
-                        <div className="flex justify-between items-center mb-3">
-                            <h4 className="text-xs font-bold text-stone-500 uppercase flex items-center">
-                                <Tag size={14} className="mr-1" /> Service Coding
-                            </h4>
-                            <button 
-                                onClick={handleAutoCode}
-                                disabled={isAutoCoding}
-                                className="flex items-center px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-lg hover:bg-indigo-100 transition-colors border border-indigo-100 disabled:opacity-50"
-                            >
-                                {isAutoCoding ? <Wand2 size={12} className="animate-spin mr-1"/> : <Sparkles size={12} className="mr-1"/>}
-                                AI Assistant
-                            </button>
-                        </div>
-                        
-                        {autoCodingReason && (
-                            <div className="mb-3 p-3 bg-indigo-50/50 rounded-lg border border-indigo-100 text-xs text-indigo-800 animate-in fade-in">
-                                <span className="font-bold">AI Reasoning:</span> {autoCodingReason}
-                            </div>
-                        )}
-
+                        <h4 className="text-xs font-bold text-stone-500 uppercase mb-3 flex items-center">
+                            <Tag size={14} className="mr-1" /> Service Coding
+                        </h4>
                         <div className="flex flex-col md:flex-row gap-4 items-center">
                             <select 
                                 value={activeCode}
@@ -433,7 +401,7 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
 
                     <div className="bg-stone-50 border border-stone-200 p-5 rounded-2xl text-left shadow-sm">
                         <div className="flex justify-between items-center mb-4 pb-4 border-b border-stone-200">
-                            <h4 className="text-stone-700 text-sm font-bold">Next Appointment</h4>
+                            <h4 className="font-bold text-stone-700 text-sm">Next Appointment</h4>
                             <span className="text-xs font-bold bg-white border border-stone-200 px-2 py-1 rounded text-stone-500">Auto-Detected</span>
                         </div>
                         <div className="flex items-center space-x-3 mb-4">

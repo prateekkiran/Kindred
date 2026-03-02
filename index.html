@@ -80,7 +80,6 @@
               'wiggle': 'wiggle 0.5s ease-in-out',
               'float': 'float 3s ease-in-out infinite',
               'bounce-in': 'bounceIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
-              'gradient-text': 'gradientText 8s ease infinite',
             },
             keyframes: {
               pop: {
@@ -95,10 +94,6 @@
               float: {
                 '0%, 100%': { transform: 'translateY(0)' },
                 '50%': { transform: 'translateY(-5px)' },
-              },
-              gradientText: {
-                '0%, 100%': { 'background-position': '0% 50%' },
-                '50%': { 'background-position': '100% 50%' },
               }
             }
           }
@@ -586,17 +581,16 @@
     "react/": "https://aistudiocdn.com/react@^19.2.1/",
     "react": "https://aistudiocdn.com/react@^19.2.1",
     "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.1/",
-    "react-dom": "https://aistudiocdn.com/react-dom@^19.2.1",
     "marked": "https://aistudiocdn.com/marked@^15.0.6",
     "luxon": "https://aistudiocdn.com/luxon@^3.4.4",
-    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@^2.93.3?external=react,react-dom",
-    "zustand": "https://esm.sh/zustand@^4.5.0?external=react",
-    "@tanstack/react-query": "https://esm.sh/@tanstack/react-query@^5.18.1?external=react,react-dom"
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@^2.93.3"
   }
 }
 </script>
+<link rel="stylesheet" href="/index.css">
 </head>
   <body>
     <div id="root"></div>
-  </body>
+  <script type="module" src="/index.tsx"></script>
+</body>
 </html>

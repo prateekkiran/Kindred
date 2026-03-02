@@ -1,21 +1,32 @@
 
 import React, { useState } from 'react';
-import { X, ChevronRight, ChevronLeft, Check, User, Shield, Calendar, Activity, Building2, Users, MapPin, Mail, Phone } from 'lucide-react';
+import { X, ChevronRight, ChevronLeft, Check, User, Shield, Calendar, Activity, Building2, Users, MapPin, Mail, Phone, Plus } from 'lucide-react';
 import { Client, Authorization, Payer, Office } from '../types';
-import { MOCK_PAYERS } from '../mockData';
 import { AvatarSelector } from './AvatarSelector';
+import PayerModal from './PayerModal';
+import { logAuditAction } from '../services/securityService';
 
 interface NewClientWizardProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (client: Client, auth: Authorization) => void;
-  offices?: Office[]; // Added
+  offices?: Office[];
+  payers?: Payer[];
+  onPayerCreate?: (payer: Payer) => void;
 }
 
-type Step = 'DEMOGRAPHICS' | 'FUNDING' | 'CLINICAL' | 'REVIEW';
+type Step = 'DEMOGRAPHICS' | 'FUNDING' | 'REVIEW';
 
-const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSave, offices = [] }) => {
+const NewClientWizard: React.FC<NewClientWizardProps> = ({ 
+    isOpen, 
+    onClose, 
+    onSave, 
+    offices = [], 
+    payers = [],
+    onPayerCreate 
+}) => {
   const [step, setStep] = useState<Step>('DEMOGRAPHICS');
+  const [isPayerModalOpen, setIsPayerModalOpen] = useState(false);
   
   const [formData, setFormData] = useState<Partial<Client>>({
     name: '',
@@ -42,24 +53,29 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
       endDate: new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0]
   });
 
-  const selectedPayer = MOCK_PAYERS.find(p => p.name === formData.payerName);
+  const selectedPayer = payers.find(p => p.name === formData.payerName);
   const availableCodes = selectedPayer ? selectedPayer.rates.map(r => r.code) : ['97153', '97155', '97151'];
 
   if (!isOpen) return null;
 
   const handleNext = () => {
     if (step === 'DEMOGRAPHICS') setStep('FUNDING');
-    else if (step === 'FUNDING') setStep('CLINICAL');
-    else if (step === 'CLINICAL') setStep('REVIEW');
+    else if (step === 'FUNDING') setStep('REVIEW');
   };
 
   const handleBack = () => {
     if (step === 'FUNDING') setStep('DEMOGRAPHICS');
-    else if (step === 'CLINICAL') setStep('FUNDING');
-    else if (step === 'REVIEW') setStep('CLINICAL');
+    else if (step === 'REVIEW') setStep('FUNDING');
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (!formData.name || !formData.payerName) {
+        // In a real app, use a toast or error state. For now, alert is fine or just return.
+        // But better to show visual feedback.
+        alert("Please complete all required fields (Name, Payer).");
+        return;
+    }
+
     const newClientId = Math.random().toString(36).substr(2, 9);
     
     // 1. Create Client Object
@@ -84,6 +100,16 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
     };
 
     onSave(newClient, newAuth);
+    
+    // Audit Log
+    await logAuditAction(
+        'CREATE',
+        'CLIENT',
+        newClient.id,
+        `Onboarded new client: ${newClient.name}`,
+        { assignedOffices: newClient.officeIds }
+    );
+
     onClose();
   };
 
@@ -100,10 +126,17 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
       updateField('officeIds', updated);
   };
 
+  const handleNewPayer = (newPayer: Payer) => {
+      if (onPayerCreate) {
+          onPayerCreate(newPayer);
+          updateField('payerName', newPayer.name);
+      }
+      setIsPayerModalOpen(false);
+  };
+
   const steps = [
     { id: 'DEMOGRAPHICS', label: 'Demographics', icon: User },
     { id: 'FUNDING', label: 'Funding', icon: Shield },
-    { id: 'CLINICAL', label: 'Clinical', icon: Activity },
     { id: 'REVIEW', label: 'Review', icon: Check },
   ];
 
@@ -116,7 +149,7 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
         <div className="px-8 py-5 border-b border-stone-100 flex justify-between items-center bg-stone-50">
           <div>
             <h3 className="font-bold text-xl text-stone-900">New Client Onboarding</h3>
-            <p className="text-xs text-stone-500 mt-1">Intake Wizard • Step {steps.findIndex(s => s.id === step) + 1} of 4</p>
+            <p className="text-xs text-stone-500 mt-1">Intake Wizard • Step {steps.findIndex(s => s.id === step) + 1} of 3</p>
           </div>
           <button onClick={onClose} className="text-stone-400 hover:text-stone-600 transition-colors p-2 rounded-lg hover:bg-stone-200">
             <X size={20} />
@@ -254,32 +287,40 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
                    <label className="block text-xs font-bold text-stone-500 uppercase mb-3 flex items-center">
                        <Building2 size={16} className="mr-2 text-amber-500"/> Assign Office Unit(s)
                    </label>
-                   <div className="flex flex-wrap gap-2">
-                       {offices.map(off => (
-                           <button 
-                               key={off.id}
-                               onClick={() => toggleOffice(off.id)}
-                               className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all ${formData.officeIds?.includes(off.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-stone-50 text-stone-600 border-stone-200 hover:border-indigo-300'}`}
-                           >
-                               {off.name}
-                           </button>
-                       ))}
-                   </div>
+                   {offices.length > 0 ? (
+                       <div className="flex flex-wrap gap-2">
+                           {offices.map(off => (
+                               <button 
+                                   key={off.id}
+                                   onClick={() => toggleOffice(off.id)}
+                                   className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all ${formData.officeIds?.includes(off.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-stone-50 text-stone-600 border-stone-200 hover:border-indigo-300'}`}
+                               >
+                                   {off.name}
+                               </button>
+                           ))}
+                       </div>
+                   ) : (
+                       <div className="text-stone-400 text-sm italic">No offices available. Please create an office first.</div>
+                   )}
                </div>
             </div>
           )}
 
-          {/* ... Other steps (FUNDING, CLINICAL, REVIEW) ... */}
           {step === 'FUNDING' && (
               <div className="max-w-4xl mx-auto space-y-6 animate-in slide-in-from-right-4">
                   <h4 className="text-lg font-bold">Funding Source</h4>
-                  <select value={formData.payerName} onChange={e => updateField('payerName', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl">
-                      <option value="">Select Payer</option>
-                      {MOCK_PAYERS.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-                  </select>
+                  <div className="flex gap-2">
+                      <select value={formData.payerName} onChange={e => updateField('payerName', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl">
+                          <option value="">Select Payer</option>
+                          {payers.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+                      </select>
+                      <button onClick={() => setIsPayerModalOpen(true)} className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold flex items-center whitespace-nowrap transition-colors">
+                          <Plus size={18} className="mr-2"/> Add Payer
+                      </button>
+                  </div>
               </div>
           )}
-          {step === 'CLINICAL' && <div className="max-w-4xl mx-auto text-center py-12 text-stone-400">Clinical configuration pending...</div>}
+          
           {step === 'REVIEW' && (
               <div className="max-w-4xl mx-auto text-center space-y-4 animate-in zoom-in-95">
                   <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600">
@@ -315,6 +356,13 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({ isOpen, onClose, onSa
         </div>
 
       </div>
+
+      <PayerModal 
+          isOpen={isPayerModalOpen}
+          onClose={() => setIsPayerModalOpen(false)}
+          onSave={handleNewPayer}
+          offices={offices}
+      />
     </div>
   );
 };

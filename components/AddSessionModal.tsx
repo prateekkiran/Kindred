@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { X, Clock, AlertTriangle, Battery, BatteryWarning, ShieldCheck, UserCheck, Calendar, Repeat, CheckCircle, Trash2, ArrowRight, SkipForward, AlertOctagon, Briefcase, ChevronRight, ChevronLeft, User, List, Tag, ShieldAlert, Globe, MapPin, Plus, Link } from 'lucide-react';
 import { Client, Session, Authorization, Staff, Unavailability, Payer, Program, BehaviorType, Office } from '../types';
 import { toUTC, generateRecurringSessions, toWallTime, SYSTEM_TIMEZONE } from '../services/dateUtils';
+import { logAuditAction } from '../services/securityService';
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -435,9 +436,26 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       return sessionsToCreate;
   };
 
-  const finalizeSave = (sessions: Session[]) => {
+  const finalizeSave = async (sessions: Session[]) => {
       if (recurrence === 'NONE' || initialData) onSave(sessions[0], editScope);
       else onSave(sessions);
+      
+      const sessionCount = sessions.length;
+      const clientName = sessions[0].clientName;
+      const actionType = initialData ? 'UPDATE' : 'CREATE';
+      
+      await logAuditAction(
+          actionType,
+          'SESSION',
+          sessions[0].id,
+          `${actionType === 'CREATE' ? 'Scheduled' : 'Updated'} ${sessionCount} session(s) for ${clientName}`,
+          { 
+              count: sessionCount, 
+              recurrence,
+              staffId: sessions[0].staffId 
+          }
+      );
+
       onClose();
   };
 
@@ -910,6 +928,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 </>
             )}
         </div>
+      </div>
     </div>
   );
 };

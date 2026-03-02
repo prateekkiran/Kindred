@@ -1,5 +1,7 @@
 
-import { AuditLogEntry, Staff } from "../types";
+import { AuditLogEntry, Staff } from "../types"; // Keep types import if needed, or redefine
+import { logAudit } from './auditService';
+import { getSupabase } from './supabaseClient';
 
 // Mock Current User (Simulating Auth)
 export const CURRENT_USER: Partial<Staff> = {
@@ -8,61 +10,44 @@ export const CURRENT_USER: Partial<Staff> = {
     role: 'BCBA'
 };
 
-// --- AUDIT LOGGING (WORM SIMULATION) ---
-// In a real app, this would be an append-only database table with checksums.
-let AUDIT_LOGS: AuditLogEntry[] = [
-    {
-        id: 'aud_1',
-        timestamp: new Date(Date.now() - 86400000).toISOString(),
-        userId: 'st4',
-        userName: 'David K.',
-        action: 'UPDATE',
-        resourceType: 'SESSION',
-        resourceId: 's4',
-        details: 'Updated clinical note narrative.',
-        changes: [
-            { field: 'notes', oldValue: 'Session went well.', newValue: 'Client met mastery criteria for Mands.' }
-        ]
-    },
-    {
-        id: 'aud_2',
-        timestamp: new Date(Date.now() - 43200000).toISOString(),
-        userId: 'st1',
-        userName: 'Sarah L.',
-        action: 'VIEW',
-        resourceType: 'CLIENT',
-        resourceId: '1',
-        details: 'Accessed client face sheet (PHI).'
-    }
-];
-
-export const logAuditAction = (
-    action: AuditLogEntry['action'],
-    resourceType: AuditLogEntry['resourceType'],
+// --- AUDIT LOGGING ---
+export const logAuditAction = async (
+    action: string,
+    resourceType: string,
     resourceId: string,
     details: string,
-    changes?: AuditLogEntry['changes']
+    changes?: any
 ) => {
-    const entry: AuditLogEntry = {
-        id: `aud_${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        userId: CURRENT_USER.id || 'unknown',
-        userName: CURRENT_USER.name || 'Unknown User',
+    const supabase = getSupabase();
+    let userId = 'system';
+    
+    if (supabase) {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) userId = user.id;
+    }
+
+    const entry = {
         action,
-        resourceType,
-        resourceId,
-        details,
-        changes
+        entityType: resourceType,
+        entityId: resourceId,
+        details: {
+            message: details,
+            changes,
+            userId // Log user ID in details for now if not in schema column (though schema has user_id)
+        }
     };
     
-    // Unshift to show newest first
-    AUDIT_LOGS.unshift(entry);
-    console.log('[AUDIT LOG]', entry); // Dev console proof
+    // Log to Supabase via auditService
+    await logAudit(entry);
+    
+    console.log('[AUDIT LOG]', entry);
     return entry;
 };
 
-export const getAuditLogs = () => {
-    return AUDIT_LOGS;
+export const getAuditLogs = async () => {
+    // This should fetch from Supabase via auditService
+    const { fetchAuditLogs } = await import('./auditService');
+    return await fetchAuditLogs();
 };
 
 // --- RBAC ENGINE ---
@@ -77,8 +62,8 @@ const PERMISSIONS: Record<Role, string[]> = {
 
 export const checkPermission = (action: string, userRole: Role = 'RBT'): boolean => {
     const perms = PERMISSIONS[userRole];
-    if (perms.includes('ALL')) return true;
-    return perms.includes(action);
+    if (perms && perms.includes('ALL')) return true;
+    return perms ? perms.includes(action) : false;
 };
 
 // --- SESSION MANAGEMENT (IDLE TIMER) ---

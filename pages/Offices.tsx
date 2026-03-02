@@ -1,8 +1,9 @@
 
 import React, { useState } from 'react';
 import { Office } from '../types';
-import { Plus, Building2, MapPin, Phone, Mail, Clock, Edit2, Archive, CheckCircle2, XCircle, Search, RefreshCw } from 'lucide-react';
-import { upsertOffice } from '../services/dataService';
+import { Plus, Building2, MapPin, Phone, Mail, Clock, Edit2, Archive, CheckCircle2, XCircle, Search } from 'lucide-react';
+import { createOffice, updateOffice } from '../services/officeService';
+import { logAuditAction } from '../services/securityService';
 
 interface OfficesProps {
   offices: Office[];
@@ -13,11 +14,9 @@ const Offices: React.FC<OfficesProps> = ({ offices, setOffices }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [currentOffice, setCurrentOffice] = useState<Partial<Office>>({});
   const [searchTerm, setSearchTerm] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
       if (!currentOffice.name || !currentOffice.address) return;
-      setIsSaving(true);
       
       const newOffice = {
           ...currentOffice,
@@ -25,23 +24,27 @@ const Offices: React.FC<OfficesProps> = ({ offices, setOffices }) => {
           status: currentOffice.status || 'ACTIVE'
       } as Office;
 
-      try {
-          // Persist to Supabase
-          const savedOffice = await upsertOffice(newOffice);
-          
-          // Update local state
-          if (currentOffice.id) {
-              setOffices(prev => prev.map(o => o.id === savedOffice.id ? savedOffice : o));
-          } else {
-              setOffices(prev => [...prev, savedOffice]);
+      let savedOffice: Office | null = null;
+
+      if (currentOffice.id) {
+          savedOffice = await updateOffice(newOffice);
+          if (savedOffice) {
+              setOffices(prev => prev.map(o => o.id === savedOffice!.id ? savedOffice! : o));
+              await logAuditAction('UPDATE', 'OFFICE', savedOffice.id, `Updated office: ${savedOffice.name}`);
           }
+      } else {
+          savedOffice = await createOffice(newOffice);
+          if (savedOffice) {
+              setOffices(prev => [...prev, savedOffice!]);
+              await logAuditAction('CREATE', 'OFFICE', savedOffice.id, `Created new office: ${savedOffice.name}`);
+          }
+      }
+
+      if (savedOffice) {
           setIsEditing(false);
           setCurrentOffice({});
-      } catch (error) {
-          alert("Failed to save office. Please try again.");
-          console.error(error);
-      } finally {
-          setIsSaving(false);
+      } else {
+          alert('Failed to save office. Please try again.');
       }
   };
 
@@ -168,10 +171,9 @@ const Offices: React.FC<OfficesProps> = ({ offices, setOffices }) => {
                       </button>
                       <button 
                           onClick={handleSave}
-                          disabled={!currentOffice.name || isSaving}
-                          className="px-8 py-2.5 bg-stone-900 text-white font-bold rounded-xl hover:bg-stone-800 transition-colors shadow-lg disabled:opacity-50 flex items-center"
+                          disabled={!currentOffice.name}
+                          className="px-8 py-2.5 bg-stone-900 text-white font-bold rounded-xl hover:bg-stone-800 transition-colors shadow-lg disabled:opacity-50"
                       >
-                          {isSaving && <RefreshCw size={16} className="animate-spin mr-2" />}
                           Save Office
                       </button>
                   </div>

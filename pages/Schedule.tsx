@@ -10,7 +10,6 @@ import WeekView from '../components/WeekView';
 import AvailabilityModal from '../components/AvailabilityModal';
 import TeamDayView from '../components/TeamDayView';
 import { SYSTEM_TIMEZONE, toWallTime } from '../services/dateUtils';
-import { BlurFade } from '../components/ReactBits';
 
 interface ScheduleProps {
   sessions: Session[];
@@ -29,9 +28,6 @@ interface ScheduleProps {
   programs: Program[];
   // New props for quick fixes
   onUpdateStaff?: (staff: Staff) => void;
-  // New props for persistence
-  onAddUnavailability?: (block: Unavailability) => void;
-  onRemoveUnavailability?: (id: string) => void;
 }
 
 // In a real app, offices would be passed down as props
@@ -52,9 +48,7 @@ const Schedule: React.FC<ScheduleProps> = ({
     onWaitlistPromote,
     isPrivacyMode = false,
     programs,
-    onUpdateStaff,
-    onAddUnavailability,
-    onRemoveUnavailability
+    onUpdateStaff
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -207,19 +201,11 @@ const Schedule: React.FC<ScheduleProps> = ({
   };
 
   const handleBlockTimeSave = (block: Unavailability) => {
-      if (onAddUnavailability) {
-          onAddUnavailability(block);
-      } else if (setUnavailability) {
-          setUnavailability(prev => [...prev, block]);
-      }
+      if (setUnavailability) setUnavailability(prev => [...prev, block]);
   };
 
   const handleDeleteUnavailability = (id: string) => {
-      if (onRemoveUnavailability) {
-          onRemoveUnavailability(id);
-      } else if (setUnavailability) {
-          setUnavailability(prev => prev.filter(u => u.id !== id));
-      }
+      if (setUnavailability) setUnavailability(prev => prev.filter(u => u.id !== id));
   };
 
   const handleWaitlistAssign = (req: WaitlistRequest) => {
@@ -277,7 +263,6 @@ const Schedule: React.FC<ScheduleProps> = ({
 
       <div className="flex-1 p-6 overflow-y-auto flex flex-col h-full relative" onClick={() => setActiveMenuId(null)}>
         {/* Controls */}
-        <BlurFade delay={0.1}>
         <div className={`transition-opacity duration-300 flex-shrink-0 ${clipboard ? 'opacity-25 pointer-events-none filter blur-[1px]' : 'opacity-100'}`}>
             <header className="mb-6 space-y-6">
                 {/* Row 1: Title & Main Action */}
@@ -361,12 +346,10 @@ const Schedule: React.FC<ScheduleProps> = ({
                 </div>
             </header>
         </div>
-        </BlurFade>
 
         {/* View Container */}
         <div className={`flex-1 relative transition-all duration-300 ${clipboard ? 'z-30 scale-[1.01]' : 'z-0'}`}>
             {viewMode === 'TIMELINE' ? (
-                <BlurFade delay={0.2}>
                 <div className="space-y-6 relative pl-8 border-l-2 border-stone-200 min-h-[400px]">
                     {sortedSessions.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-12 text-stone-400 border-2 border-dashed border-stone-200 rounded-xl bg-stone-50/50">
@@ -375,7 +358,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                             <p className="text-xs mt-1">Try switching days or adding a session.</p>
                         </div>
                     ) : (
-                        sortedSessions.map((session: Session, idx) => {
+                        sortedSessions.map((session: Session) => {
                         const wallTime = toWallTime(session.startTime, SYSTEM_TIMEZONE);
                         const cardStyle = session.status === SessionStatus.CANCELLED ? 'bg-stone-100 text-stone-400 border-stone-200 opacity-60' : getBurnoutColor(session.burnoutRiskScore);
                         const isCompleted = session.status === SessionStatus.COMPLETED;
@@ -384,8 +367,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                         const isSupervision = !!session.supervisionAnchorId || session.serviceCode === '97155';
 
                         return (
-                            <BlurFade key={session.id} delay={0.05 * idx}>
-                            <div className="relative group">
+                            <div key={session.id} className="relative group">
                             <div className={`absolute -left-[41px] top-6 w-5 h-5 rounded-full border-4 z-10 transition-colors ${session.status === SessionStatus.CANCELLED ? 'bg-stone-200 border-stone-300' : isCompleted ? 'bg-emerald-500 border-emerald-200' : 'bg-white border-stone-300 group-hover:border-indigo-500'}`}></div>
                             
                             <div className={`p-5 rounded-xl border-l-4 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md ${cardStyle} ${isGroup ? 'border-r-4 border-r-indigo-300' : ''} ${isSupervision ? 'border-2 border-amber-300 bg-amber-50' : ''}`}>
@@ -447,14 +429,11 @@ const Schedule: React.FC<ScheduleProps> = ({
                                 </div>
                             </div>
                             </div>
-                            </BlurFade>
                         );
                         })
                     )}
                 </div>
-                </BlurFade>
             ) : viewMode === 'WEEK' ? (
-                <BlurFade delay={0.2}>
                 <WeekView 
                     currentDate={currentDate}
                     sessions={sessions}
@@ -468,9 +447,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                     clipboardSession={clipboard}
                     timezone={SYSTEM_TIMEZONE}
                 />
-                </BlurFade>
             ) : (
-                <BlurFade delay={0.2}>
                 <TeamDayView 
                     currentDate={currentDate}
                     sessions={sessions}
@@ -483,7 +460,6 @@ const Schedule: React.FC<ScheduleProps> = ({
                     clipboardSession={clipboard}
                     timezone={SYSTEM_TIMEZONE}
                 />
-                </BlurFade>
             )}
         </div>
       </div>
@@ -498,9 +474,8 @@ const Schedule: React.FC<ScheduleProps> = ({
                   {waitlist.length === 0 ? (
                       <div className="text-center text-stone-400 py-8 text-sm italic">Waitlist empty</div>
                   ) : (
-                      waitlist.map((req, i) => (
-                        <BlurFade key={req.id} delay={0.05 * i}>
-                        <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 hover:bg-white hover:shadow-md hover:border-indigo-200 transition-all cursor-pointer group" onClick={() => handleWaitlistAssign(req)}>
+                      waitlist.map(req => (
+                        <div key={req.id} className="p-3 bg-stone-50 rounded-xl border border-stone-100 hover:bg-white hover:shadow-md hover:border-indigo-200 transition-all cursor-pointer group" onClick={() => handleWaitlistAssign(req)}>
                             <div className="flex justify-between items-start mb-2">
                                 <h4 className="font-bold text-stone-800 text-sm">{req.clientName}</h4>
                                 <span className="text-[10px] font-bold text-stone-400 uppercase">{req.serviceCode}</span>
@@ -512,7 +487,6 @@ const Schedule: React.FC<ScheduleProps> = ({
                             </div>
                             <div className="mt-3 pt-2 border-t border-stone-200 hidden group-hover:flex text-xs font-bold text-indigo-600 items-center justify-center"><UserPlus size={12} className="mr-1" /> Quick Schedule</div>
                         </div>
-                        </BlurFade>
                       ))
                   )}
               </div>

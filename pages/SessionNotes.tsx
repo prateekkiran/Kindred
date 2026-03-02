@@ -1,132 +1,24 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+
+import React, { useState, useMemo } from 'react';
 import { Session, SessionStatus } from '../types';
-import { BookOpen, Search, CheckCircle2, AlertOctagon, Calendar, User, Clock, FileText, ChevronRight, PenTool, CheckSquare, Square, MoreHorizontal, ShieldCheck, FileDown, Lock, Printer, RefreshCw } from 'lucide-react';
+import { BookOpen, Search, CheckCircle2, AlertOctagon, Calendar, User, Clock, FileText, ChevronRight, PenTool, CheckSquare, Square, MoreHorizontal, ShieldCheck, FileDown, Lock, Printer } from 'lucide-react';
 import SessionNoteBuilder from '../components/SessionNoteBuilder';
 import { generateSessionNote } from '../services/geminiService';
 import { marked } from 'marked';
-import { useUIStore } from '../services/stateManager';
-
-// -- LOCAL AUTOSIZER IMPLEMENTATION --
-interface AutoSizerProps {
-  children: (size: { height: number; width: number }) => React.ReactNode;
-}
-
-const AutoSizer = ({ children }: AutoSizerProps) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ height: 0, width: 0 });
-
-  useEffect(() => {
-    if (!ref.current) return;
-    
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target) {
-             setSize({ 
-                height: entry.target.clientHeight, 
-                width: entry.target.clientWidth 
-            });
-        }
-      }
-    });
-    
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div ref={ref} style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
-      {size.height > 0 && size.width > 0 && children(size)}
-    </div>
-  );
-};
-
-// -- LOCAL VIRTUAL LIST IMPLEMENTATION --
-// Replaces react-window to avoid React instance conflicts
-interface VirtualListProps {
-  itemCount: number;
-  itemSize: number;
-  height: number;
-  width: number;
-  // Change: Expect a Component Type, not just a render function
-  children: React.ComponentType<{ index: number; style: React.CSSProperties }>;
-}
-
-const VirtualList = ({ 
-  itemCount, 
-  itemSize, 
-  height, 
-  width, 
-  children: RowComponent // Rename for JSX usage
-}: VirtualListProps) => {
-  const [scrollTop, setScrollTop] = useState(0);
-
-  const totalHeight = itemCount * itemSize;
-  const startIndex = Math.floor(scrollTop / itemSize);
-  const endIndex = Math.min(
-    itemCount - 1,
-    Math.floor((scrollTop + height) / itemSize) + 5 // Render buffer
-  );
-  
-  const safeStartIndex = Math.max(0, startIndex - 5);
-
-  const items = [];
-  for (let i = safeStartIndex; i <= endIndex; i++) {
-    items.push(
-      <RowComponent
-        key={i}
-        index={i}
-        style={{
-          position: 'absolute',
-          top: i * itemSize,
-          left: 0,
-          width: '100%',
-          height: itemSize,
-        }}
-      />
-    );
-  }
-
-  return (
-    <div
-      style={{ height, width, overflowY: 'auto', position: 'relative', willChange: 'transform' }}
-      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-    >
-      <div style={{ height: totalHeight, position: 'relative' }}>
-        {items}
-      </div>
-    </div>
-  );
-};
 
 interface SessionNotesProps {
   sessions: Session[];
   onUpdateSession: (session: Session, scope?: 'SINGLE' | 'SERIES') => void;
-  onBulkUpdate?: (sessions: Session[]) => void;
-  initialSessionId?: string | null;
 }
 
-const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, onBulkUpdate, initialSessionId }) => {
-  // Use Global Store for selections to prevent race conditions
-  const { 
-      selectedSessionId, 
-      setSelectedSessionId, 
-      selectedForBulk, 
-      toggleBulkSelection, 
-      selectAll,
-      clearSelection
-  } = useUIStore();
-
+const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession }) => {
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'DRAFT' | 'SIGNED'>('ALL');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isSigning, setIsSigning] = useState(false);
-
-  // Handle Deep Linking (Only on mount or prop change)
-  useEffect(() => {
-      if (initialSessionId && initialSessionId !== selectedSessionId) {
-          setSelectedSessionId(initialSessionId);
-      }
-  }, [initialSessionId]);
+  
+  // Bulk Action State
+  const [selectedForBulk, setSelectedForBulk] = useState<Set<string>>(new Set());
 
   // Filter Logic
   const filteredSessions = useMemo(() => {
@@ -145,6 +37,7 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, 
       .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
   }, [sessions, searchTerm, filterStatus]);
 
+  // Derived state: Get only the unsigned sessions visible in the current list
   const actionableDraftsInView = useMemo(() => {
       return filteredSessions.filter(s => !s.signedByBCBA);
   }, [filteredSessions]);
@@ -170,126 +63,146 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, 
   const handleSignNote = (e?: React.MouseEvent) => {
       e?.stopPropagation();
       if(selectedSession) {
+          // Toggle signature (Approve or Revoke)
           const newStatus = !selectedSession.signedByBCBA;
           onUpdateSession({ ...selectedSession, signedByBCBA: newStatus }, 'SINGLE');
       }
   }
 
-  const toggleSelectAllFn = () => {
+  // Bulk Handlers
+  const toggleBulkId = (e: React.MouseEvent, id: string) => {
+      e.stopPropagation();
+      const newSet = new Set(selectedForBulk);
+      if (newSet.has(id)) newSet.delete(id);
+      else newSet.add(id);
+      setSelectedForBulk(newSet);
+  };
+
+  const toggleSelectAll = () => {
+      // Logic: If all *actionable* drafts are selected, clear all. 
+      // Otherwise, select all *actionable* drafts.
+      // We ignore signed notes completely.
+      
       const allDraftsSelected = actionableDraftsInView.length > 0 && 
                                 actionableDraftsInView.every(s => selectedForBulk.has(s.id));
 
       if (allDraftsSelected) {
-          clearSelection();
+          setSelectedForBulk(new Set());
       } else {
-          const ids = actionableDraftsInView.map(s => s.id);
-          selectAll(ids);
+          const newSet = new Set<string>();
+          actionableDraftsInView.forEach(s => newSet.add(s.id));
+          setSelectedForBulk(newSet);
       }
   };
 
-  const handleBulkSign = async () => {
-      if (isSigning) return;
+  const handleBulkSign = () => {
       const count = selectedForBulk.size;
       if (count === 0) return;
 
-      // Identify sessions to update from the FULL sessions list, filtered by selection
-      const updatesToProcess = sessions.filter(s => 
-          selectedForBulk.has(s.id) && !s.signedByBCBA
-      ).map(s => ({
-          ...s,
-          signedByBCBA: true
-      }));
-
-      if (updatesToProcess.length === 0) {
-          alert("No unsigned drafts selected. Please check your selection.");
-          clearSelection();
-          return;
-      }
-
-      if (confirm(`Approve and sign ${updatesToProcess.length} selected notes as Supervisor?`)) {
-          setIsSigning(true);
+      if (confirm(`Approve and sign ${count} selected notes as Supervisor?`)) {
+          // Iterate and update.
+          // In a real architecture, we would dispatch a single bulk_update API call here.
+          const updatesToProcess: Session[] = [];
           
-          await new Promise(resolve => setTimeout(resolve, 300)); // UI Feedback delay
+          sessions.forEach(s => {
+              if (selectedForBulk.has(s.id) && !s.signedByBCBA) {
+                  updatesToProcess.push({ ...s, signedByBCBA: true });
+              }
+          });
 
-          if (onBulkUpdate) {
-              onBulkUpdate(updatesToProcess);
-          } else {
-              updatesToProcess.forEach(s => onUpdateSession(s, 'SINGLE'));
-          }
+          // Process updates
+          updatesToProcess.forEach(s => onUpdateSession(s, 'SINGLE'));
           
-          clearSelection();
-          setIsSigning(false);
+          // Clear selection after action
+          setSelectedForBulk(new Set());
       }
-  };
-
-  // Virtualized Row Component
-  const SessionRow = ({ index, style }: { index: number, style: React.CSSProperties }) => {
-      const session = filteredSessions[index];
-      // Safety check for empty data during filter transitions
-      if (!session) return null;
-
-      const isSelected = selectedSessionId === session.id;
-      const isChecked = selectedForBulk.has(session.id);
-      const isSigned = session.signedByBCBA;
-
-      return (
-          <div style={style} className="px-2 py-1">
-              <div 
-                onClick={() => setSelectedSessionId(session.id)}
-                className={`p-3 rounded-xl cursor-pointer transition-all border-l-4 relative h-full flex flex-col justify-center
-                    ${isSelected ? 'bg-indigo-50 border-indigo-500 shadow-sm' : 'bg-white border-transparent hover:bg-stone-50'}
-                    ${isSigned ? 'opacity-80' : ''}
-                `}
-              >
-                  <div className="flex items-start">
-                      <div className="mt-0.5 mr-3" onClick={(e) => e.stopPropagation()}>
-                          {isSigned ? (
-                              <Lock size={16} className="text-stone-300" title="Already Signed" />
-                          ) : (
-                              <button 
-                                  onClick={() => toggleBulkSelection(session.id)}
-                                  className="text-stone-300 hover:text-indigo-600 transition-colors"
-                              >
-                                  {isChecked ? <CheckSquare size={16} className="text-indigo-600" /> : <Square size={16} />}
-                              </button>
-                          )}
-                      </div>
-                      
-                      <div className="flex-1 min-w-0">
-                          <div className="flex justify-between items-start mb-1">
-                              <h4 className={`text-sm font-bold truncate ${isSelected ? 'text-indigo-900' : 'text-stone-800'}`}>{session.clientName}</h4>
-                              {isSigned && (
-                                  <div className="flex items-center text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded text-[10px] font-bold">
-                                      <ShieldCheck size={10} className="mr-1" /> Signed
-                                  </div>
-                              )}
-                          </div>
-                          <p className="text-xs text-stone-500 flex items-center">
-                              <Calendar size={10} className="mr-1"/> {new Date(session.startTime).toLocaleDateString()}
-                          </p>
-                      </div>
-                  </div>
-              </div>
-          </div>
-      );
   };
 
   const handleExportPDF = async () => {
       if (!selectedSession) return;
+
       const htmlContent = await marked.parse(selectedSession.notes || 'No content.');
       const printWindow = window.open('', '_blank');
+      
       if (printWindow) {
-          const content = `<html><body>${htmlContent}</body></html>`; // Simplified for brevity
+          const content = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Session Note - ${selectedSession.clientName}</title>
+                <script src="https://cdn.tailwindcss.com"><\/script>
+                <style>
+                    body { padding: 40px; font-family: 'Times New Roman', serif; color: #1f2937; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    h1 { font-size: 24px; font-weight: bold; margin-bottom: 8px; }
+                    .header { margin-bottom: 30px; border-bottom: 2px solid #e5e7eb; padding-bottom: 20px; }
+                    .meta-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
+                    .content { line-height: 1.6; font-size: 14px; }
+                    h2, h3 { margin-top: 20px; margin-bottom: 10px; font-weight: bold; font-size: 16px; }
+                    ul { list-style-type: disc; margin-left: 20px; margin-bottom: 15px; }
+                    .signature { margin-top: 50px; border-top: 1px solid #e5e7eb; padding-top: 10px; }
+                    .sig-block { margin-top: 40px; }
+                    .stamp { border: 2px solid #059669; color: #059669; padding: 5px 10px; display: inline-block; font-weight: bold; border-radius: 4px; transform: rotate(-3deg); margin-top: 10px;}
+                </style>
+            </head>
+            <body>
+                <div class="header">
+                    <h1>Clinical Session Note</h1>
+                    <div class="meta-row">
+                        <span><strong>Client:</strong> ${selectedSession.clientName}</span>
+                        <span><strong>Date:</strong> ${new Date(selectedSession.startTime).toLocaleDateString()}</span>
+                    </div>
+                    <div class="meta-row">
+                        <span><strong>Provider:</strong> Sarah L. (RBT)</span>
+                        <span><strong>Time:</strong> ${new Date(selectedSession.startTime).toLocaleTimeString()} - ${new Date(new Date(selectedSession.startTime).getTime() + selectedSession.durationMinutes*60000).toLocaleTimeString()} (${selectedSession.durationMinutes} min)</span>
+                    </div>
+                    <div class="meta-row">
+                        <span><strong>Location:</strong> Home</span>
+                        <span><strong>Service Code:</strong> ${selectedSession.serviceCode || '97153'}</span>
+                    </div>
+                </div>
+                
+                <div class="content prose prose-sm max-w-none">
+                    ${htmlContent}
+                </div>
+                
+                <div class="signature">
+                    <p style="font-size: 10px; color: #6b7280; margin-bottom: 20px;">I certify that I have provided the services as documented above.</p>
+                    
+                    <div class="sig-block">
+                        <p><strong>Provider Signature:</strong> __________________________</p>
+                        <p style="margin-top: 5px;">Sarah L., RBT</p>
+                    </div>
+
+                    ${selectedSession.signedByBCBA ? `
+                        <div class="sig-block" style="position: relative;">
+                            <p><strong>Supervisor Signature:</strong> Dr. Smith, BCBA-D</p>
+                            <p style="margin-top: 5px; font-size: 12px; color: #6b7280;">Electronically Signed: ${new Date().toLocaleString()}</p>
+                            <div style="position: absolute; top: -10px; left: 200px;">
+                                <div class="stamp">SUPERVISOR APPROVED</div>
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+                
+                <script>
+                    window.onload = function() { setTimeout(function() { window.print(); }, 500); }
+                <\/script>
+            </body>
+            </html>
+          `;
           printWindow.document.write(content);
           printWindow.document.close();
-          setTimeout(() => printWindow.print(), 500);
       }
   };
 
+  // Calculate Stats
   const totalNotes = sessions.filter(s => s.status === SessionStatus.COMPLETED).length;
   const pendingSignatures = sessions.filter(s => s.status === SessionStatus.COMPLETED && !s.signedByBCBA).length;
   const signedRate = totalNotes > 0 ? Math.round(((totalNotes - pendingSignatures) / totalNotes) * 100) : 100;
-  const isSelectAllChecked = actionableDraftsInView.length > 0 && actionableDraftsInView.every(s => selectedForBulk.has(s.id));
+
+  // Determine State of Select All Checkbox
+  const isSelectAllChecked = actionableDraftsInView.length > 0 && 
+                             actionableDraftsInView.every(s => selectedForBulk.has(s.id));
 
   return (
     <div className="h-full flex flex-col w-full max-w-full overflow-hidden">
@@ -303,14 +216,26 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, 
             </h1>
             <p className="text-stone-500 mt-2">Centralized workspace for session notes, reviews, and compliance checks.</p>
             </div>
+            
+            {/* Quick Stats */}
             <div className="flex space-x-4">
                 <div className="bg-white px-4 py-2 rounded-xl border border-stone-200 shadow-sm flex items-center">
-                    <div className="p-2 bg-amber-50 rounded-lg text-amber-600 mr-3"><AlertOctagon size={18} /></div>
-                    <div><span className="block text-xs font-bold text-stone-400 uppercase">Pending</span><span className="text-lg font-bold text-stone-800">{pendingSignatures}</span></div>
+                    <div className="p-2 bg-amber-50 rounded-lg text-amber-600 mr-3">
+                        <AlertOctagon size={18} />
+                    </div>
+                    <div>
+                        <span className="block text-xs font-bold text-stone-400 uppercase">Pending</span>
+                        <span className="text-lg font-bold text-stone-800">{pendingSignatures}</span>
+                    </div>
                 </div>
                 <div className="bg-white px-4 py-2 rounded-xl border border-stone-200 shadow-sm flex items-center">
-                    <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600 mr-3"><CheckCircle2 size={18} /></div>
-                    <div><span className="block text-xs font-bold text-stone-400 uppercase">Signed Rate</span><span className="text-lg font-bold text-stone-800">{signedRate}%</span></div>
+                    <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600 mr-3">
+                        <CheckCircle2 size={18} />
+                    </div>
+                    <div>
+                        <span className="block text-xs font-bold text-stone-400 uppercase">Signed Rate</span>
+                        <span className="text-lg font-bold text-stone-800">{signedRate}%</span>
+                    </div>
                 </div>
             </div>
         </header>
@@ -336,10 +261,9 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, 
                           <span className="text-xs font-bold text-indigo-800 ml-2">{selectedForBulk.size} Selected</span>
                           <button 
                               onClick={handleBulkSign}
-                              disabled={isSigning}
-                              className="bg-indigo-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-70 disabled:cursor-not-allowed"
+                              className="bg-indigo-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors flex items-center"
                           >
-                              {isSigning ? <><RefreshCw size={12} className="mr-1 animate-spin" /> Signing...</> : <><PenTool size={12} className="mr-1" /> Sign All</>}
+                              <PenTool size={12} className="mr-1" /> Sign All
                           </button>
                       </div>
                   ) : (
@@ -357,32 +281,79 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, 
                   )}
               </div>
 
-              <div className="flex-1 bg-stone-50 relative">
+              <div className="flex-1 overflow-y-auto divide-y divide-stone-50 relative">
+                  {/* Select All Bar */}
                   {actionableDraftsInView.length > 0 && (
-                      <div className="px-4 py-2 bg-stone-50 border-b border-stone-100 flex items-center sticky top-0 z-10">
-                          <button onClick={toggleSelectAllFn} className="text-stone-400 hover:text-indigo-600 transition-colors mr-3">
+                      <div className="px-4 py-2 bg-stone-50 border-b border-stone-100 flex items-center">
+                          <button 
+                              onClick={toggleSelectAll}
+                              className="text-stone-400 hover:text-indigo-600 transition-colors mr-3"
+                              title="Select all draft notes"
+                          >
                               {isSelectAllChecked ? <CheckSquare size={16} className="text-indigo-600" /> : <Square size={16} />}
                           </button>
-                          <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Select Drafts ({actionableDraftsInView.length})</span>
+                          <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+                              Select Drafts ({actionableDraftsInView.length})
+                          </span>
                       </div>
                   )}
 
-                  {/* Virtualized List using local VirtualList and AutoSizer */}
-                  <AutoSizer children={({ height, width }) => (
-                      <VirtualList
-                        height={height - (actionableDraftsInView.length > 0 ? 40 : 0)}
-                        itemCount={filteredSessions.length}
-                        itemSize={88} 
-                        width={width}
-                        children={SessionRow}
-                      />
-                    )}
-                  />
-                  
-                  {filteredSessions.length === 0 && (
-                      <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-stone-400 italic text-sm">
+                  {filteredSessions.length === 0 ? (
+                      <div className="p-8 text-center text-stone-400 italic text-sm">
                           No matching notes found.
                       </div>
+                  ) : (
+                      filteredSessions.map(session => {
+                          const isSelected = selectedSessionId === session.id;
+                          const isChecked = selectedForBulk.has(session.id);
+                          const isSigned = session.signedByBCBA;
+                          
+                          return (
+                              <div 
+                                key={session.id}
+                                onClick={() => setSelectedSessionId(session.id)}
+                                className={`p-4 cursor-pointer transition-colors hover:bg-stone-50 group border-l-4 relative
+                                    ${isSelected ? 'bg-indigo-50/50 border-indigo-500' : 'border-transparent'}
+                                    ${isSigned ? 'opacity-80' : ''}
+                                `}
+                              >
+                                  <div className="flex items-start">
+                                      {/* Selection Checkbox */}
+                                      <div className="mt-0.5 mr-3">
+                                          {isSigned ? (
+                                              <Lock size={16} className="text-stone-300" title="Already Signed" />
+                                          ) : (
+                                              <button 
+                                                  onClick={(e) => toggleBulkId(e, session.id)}
+                                                  className="text-stone-300 hover:text-indigo-600 transition-colors"
+                                              >
+                                                  {isChecked ? <CheckSquare size={16} className="text-indigo-600" /> : <Square size={16} />}
+                                              </button>
+                                          )}
+                                      </div>
+                                      
+                                      <div className="flex-1 min-w-0">
+                                          <div className="flex justify-between items-start mb-1">
+                                              <h4 className={`text-sm font-bold truncate ${isSelected ? 'text-indigo-900' : 'text-stone-800'}`}>{session.clientName}</h4>
+                                              {isSigned ? (
+                                                  <div className="flex items-center text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                                      <ShieldCheck size={10} className="mr-1" /> Signed
+                                                  </div>
+                                              ) : (
+                                                  <div className="w-2 h-2 rounded-full bg-amber-400 mt-1" title="Draft"></div>
+                                              )}
+                                          </div>
+                                          <p className="text-xs text-stone-500 mb-2 flex items-center">
+                                              <Calendar size={12} className="mr-1"/> {new Date(session.startTime).toLocaleDateString()}
+                                          </p>
+                                          <p className="text-xs text-stone-400 line-clamp-2 font-serif leading-relaxed">
+                                              {session.notes || "No content..."}
+                                          </p>
+                                      </div>
+                                  </div>
+                              </div>
+                          );
+                      })
                   )}
               </div>
           </div>
@@ -404,15 +375,38 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, 
                                 </div>
                             </div>
                         </div>
+                        
                         <div className="flex items-center space-x-3">
+                            {selectedSession.signedByBCBA && (
+                                <button 
+                                    onClick={handleExportPDF}
+                                    className="flex items-center px-3 py-1.5 rounded-lg border border-stone-200 text-stone-600 text-xs font-bold hover:bg-stone-50 transition-colors shadow-sm"
+                                >
+                                    <Printer size={14} className="mr-2" /> Export PDF
+                                </button>
+                            )}
+
                             <span className={`px-3 py-1.5 rounded-full text-xs font-bold border uppercase transition-colors flex items-center ${selectedSession.signedByBCBA ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
                                 {selectedSession.signedByBCBA ? <><Lock size={12} className="mr-1"/> Locked</> : 'Draft Mode'}
                             </span>
-                            <button onClick={handleSignNote} className={`flex items-center px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm ${selectedSession.signedByBCBA ? 'bg-white border-2 border-red-100 text-red-600 hover:bg-red-50' : 'bg-stone-900 text-white hover:bg-stone-800'}`}>
-                                {selectedSession.signedByBCBA ? <>Revoke Signature</> : <><PenTool size={14} className="mr-2"/> Approve & Sign</>}
+                            
+                            <button 
+                                onClick={handleSignNote}
+                                className={`flex items-center px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm
+                                    ${selectedSession.signedByBCBA 
+                                        ? 'bg-white border-2 border-red-100 text-red-600 hover:bg-red-50 hover:border-red-200' 
+                                        : 'bg-stone-900 text-white hover:bg-stone-800'}
+                                `}
+                            >
+                                {selectedSession.signedByBCBA ? (
+                                    <>Revoke Signature</>
+                                ) : (
+                                    <><PenTool size={14} className="mr-2"/> Approve & Sign</>
+                                )}
                             </button>
                         </div>
                     </div>
+
                     <div className="flex-1 overflow-hidden relative">
                         <SessionNoteBuilder 
                             session={selectedSession}
@@ -422,13 +416,33 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession, 
                             isGenerating={isGenerating}
                             readOnly={selectedSession.signedByBCBA}
                         />
+                        
+                        {/* Signature Stamp Overlay */}
+                        {selectedSession.signedByBCBA && (
+                            <div className="absolute bottom-8 right-8 pointer-events-none animate-in zoom-in-90 duration-300 z-10">
+                                <div className="border-4 border-emerald-600/30 rounded-xl p-4 transform -rotate-6 bg-emerald-50/90 backdrop-blur-sm shadow-lg">
+                                    <div className="flex items-center text-emerald-800 font-bold uppercase tracking-widest text-xs mb-1">
+                                        <ShieldCheck size={16} className="mr-2" />
+                                        Approver Signature
+                                    </div>
+                                    <div className="text-emerald-900 font-handwriting text-xl font-bold">
+                                        Dr. Smith, BCBA-D
+                                    </div>
+                                    <div className="text-[10px] text-emerald-700 mt-1 font-mono">
+                                        {new Date().toLocaleDateString()} • Verified
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </div>
                   </>
               ) : (
                   <div className="flex flex-col items-center justify-center h-full text-stone-400">
-                      <div className="w-24 h-24 bg-stone-200 rounded-full flex items-center justify-center mb-6 opacity-50"><FileText size={48} /></div>
+                      <div className="w-24 h-24 bg-stone-200 rounded-full flex items-center justify-center mb-6 opacity-50">
+                          <FileText size={48} />
+                      </div>
                       <h3 className="text-xl font-bold text-stone-500">Select a Session</h3>
-                      <p className="max-w-sm text-center mt-2 text-sm">Choose a session to view, edit, or sign.</p>
+                      <p className="max-w-sm text-center mt-2 text-sm">Choose a session from the list to view, edit, or sign clinical documentation.</p>
                   </div>
               )}
           </div>

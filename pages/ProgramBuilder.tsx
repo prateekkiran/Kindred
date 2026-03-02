@@ -8,13 +8,13 @@ import {
   Eye, HelpCircle, Copy, FileText, ListChecks, Wand2, Image as ImageIcon
 } from 'lucide-react';
 import { generateClinicalTargets, generateStimulusImage } from '../services/geminiService';
+import RichTextEditor from '../components/RichTextEditor';
 
 interface ProgramBuilderProps {
   clientId: string;
   onBack: () => void;
   programs: Program[];
-  // Changed setPrograms to onUpdateProgram to handle single program persistence
-  onUpdateProgram: (program: Program) => void; 
+  setPrograms: React.Dispatch<React.SetStateAction<Program[]>>;
   clients: Client[];
 }
 
@@ -57,7 +57,7 @@ const MASTERY_PRESETS = [
   { label: 'Maintenance', criteria: { percentage: 100, consecutiveSessions: 1, minTrials: 1 } },
 ];
 
-const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, programs, onUpdateProgram, clients }) => {
+const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, programs, setPrograms, clients }) => {
   const client = clients.find(c => c.id === clientId);
   const clientPrograms = programs.filter(p => p.clientId === clientId);
   
@@ -94,21 +94,17 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
           status: 'ACTIVE',
           targets: []
       };
-      
-      onUpdateProgram(newProgram);
+      setPrograms([...programs, newProgram]);
       setIsCreatingProgram(false);
       setNewProgramName('');
       setExpandedProgramId(newProgram.id);
   };
 
   const handleAddTarget = (progId: string, template?: any) => {
-      const programToUpdate = programs.find(p => p.id === progId);
-      if (!programToUpdate) return;
-
       const newTarget: Target = {
           id: Math.random().toString(),
           name: template ? template.name : 'New Target',
-          program: programToUpdate.name, 
+          program: '', // populated on save or derived
           programId: progId,
           type: template ? template.type : TargetType.DTT,
           status: 'IN_PROGRESS',
@@ -121,12 +117,12 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
                         undefined
       };
 
-      const updatedProgram = {
-          ...programToUpdate,
-          targets: [...programToUpdate.targets, newTarget]
-      };
-
-      onUpdateProgram(updatedProgram);
+      setPrograms(prev => prev.map(p => {
+          if (p.id === progId) {
+              return { ...p, targets: [...p.targets, newTarget] };
+          }
+          return p;
+      }));
       
       setExpandedProgramId(progId);
       setSelectedTargetId(newTarget.id);
@@ -135,9 +131,6 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
 
   const handleDuplicateTarget = () => {
       if (!activeTarget || !expandedProgramId) return;
-      const programToUpdate = programs.find(p => p.id === expandedProgramId);
-      if (!programToUpdate) return;
-
       const copy: Target = {
           ...activeTarget,
           id: Math.random().toString(),
@@ -145,49 +138,49 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
           trials: [] // Don't copy data
       };
       
-      const updatedProgram = {
-          ...programToUpdate,
-          targets: [...programToUpdate.targets, copy]
-      };
-      
-      onUpdateProgram(updatedProgram);
+      setPrograms(prev => prev.map(p => {
+          if (p.id === expandedProgramId) {
+              return { ...p, targets: [...p.targets, copy] };
+          }
+          return p;
+      }));
       setSelectedTargetId(copy.id);
   };
 
   const handleUpdateTarget = (field: keyof Target, value: any, nestedField?: string) => {
       if (!expandedProgramId || !selectedTargetId) return;
       
-      const programToUpdate = programs.find(p => p.id === expandedProgramId);
-      if (!programToUpdate) return;
-
-      const updatedTargets = programToUpdate.targets.map(t => {
-          if (t.id === selectedTargetId) {
-              if (nestedField && field === 'targetConfig') {
-                  return { ...t, targetConfig: { ...t.targetConfig, [nestedField]: value } };
-              }
-              if (nestedField && field === 'masteryCriteria') {
-                  return { ...t, masteryCriteria: { ...t.masteryCriteria, [nestedField]: value } };
-              }
-              return { ...t, [field]: value };
+      setPrograms(prev => prev.map(p => {
+          if (p.id === expandedProgramId) {
+              return {
+                  ...p,
+                  targets: p.targets.map(t => {
+                      if (t.id === selectedTargetId) {
+                          if (nestedField && field === 'targetConfig') {
+                              return { ...t, targetConfig: { ...t.targetConfig, [nestedField]: value } };
+                          }
+                          if (nestedField && field === 'masteryCriteria') {
+                              return { ...t, masteryCriteria: { ...t.masteryCriteria, [nestedField]: value } };
+                          }
+                          return { ...t, [field]: value };
+                      }
+                      return t;
+                  })
+              };
           }
-          return t;
-      });
-
-      const updatedProgram = { ...programToUpdate, targets: updatedTargets };
-      onUpdateProgram(updatedProgram);
+          return p;
+      }));
   };
 
   const handleDeleteTarget = () => {
       if (!expandedProgramId || !selectedTargetId) return;
-      const programToUpdate = programs.find(p => p.id === expandedProgramId);
-      if (!programToUpdate) return;
-
       if (confirm('Delete this target? Data cannot be recovered.')) {
-          const updatedProgram = {
-              ...programToUpdate,
-              targets: programToUpdate.targets.filter(t => t.id !== selectedTargetId)
-          };
-          onUpdateProgram(updatedProgram);
+          setPrograms(prev => prev.map(p => {
+              if (p.id === expandedProgramId) {
+                  return { ...p, targets: p.targets.filter(t => t.id !== selectedTargetId) };
+              }
+              return p;
+          }));
           setSelectedTargetId(null);
       }
   };
@@ -210,11 +203,12 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
               trials: []
           }));
 
-          const updatedProgram = {
-              ...activeProgram,
-              targets: [...activeProgram.targets, ...newTargets]
-          };
-          onUpdateProgram(updatedProgram);
+          setPrograms(prev => prev.map(p => {
+              if (p.id === activeProgram.id) {
+                  return { ...p, targets: [...p.targets, ...newTargets] };
+              }
+              return p;
+          }));
       }
       setIsGeneratingTargets(false);
   };
@@ -513,13 +507,14 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
                                   <div className="col-span-2">
                                       <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Instructions for RBT</label>
                                       <div className="relative">
-                                          <textarea 
+                                          <RichTextEditor 
                                             value={activeTarget.instructions}
-                                            onChange={(e) => handleUpdateTarget('instructions', e.target.value)}
-                                            className="w-full p-4 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none min-h-[120px] resize-y text-sm font-sans leading-relaxed"
+                                            onChange={(val) => handleUpdateTarget('instructions', val)}
+                                            className="min-h-[200px] border-stone-200 rounded-xl"
                                             placeholder="Step-by-step instructions..."
+                                            defaultViewMode="SPLIT"
                                           />
-                                          <button className="absolute right-3 top-3 text-indigo-400 hover:text-indigo-600" title="AI Polish">
+                                          <button className="absolute right-3 top-14 text-indigo-400 hover:text-indigo-600 z-10" title="AI Polish">
                                               <Sparkles size={16} />
                                           </button>
                                       </div>

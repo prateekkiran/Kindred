@@ -5,7 +5,6 @@ import { Shield, AlertTriangle, CheckCircle2, MapPin, Clock, Lock, FileCheck, Re
 import EVVAuditModal from '../components/EVVAuditModal';
 import AuthRenewalModal from '../components/AuthRenewalModal';
 import RenewalReportModal from '../components/RenewalReportModal';
-import { BlurFade } from '../components/ReactBits';
 
 interface ComplianceProps {
   authorizations: Authorization[];
@@ -89,12 +88,11 @@ const Compliance: React.FC<ComplianceProps> = ({ authorizations, evvLogs, onRene
       </div>
 
       {activeTab === 'auths' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {authorizations.map((auth, idx) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+          {authorizations.map((auth) => {
             const utilizationPercent = Math.round((auth.usedHours / auth.totalHours) * 100);
             return (
-              <BlurFade key={auth.id} delay={idx * 0.05}>
-              <div className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group h-full">
+              <div key={auth.id} className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group">
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <h3 className="font-bold text-lg text-stone-900">{auth.clientName}</h3>
@@ -133,13 +131,11 @@ const Compliance: React.FC<ComplianceProps> = ({ authorizations, evvLogs, onRene
                    </button>
                 </div>
               </div>
-              </BlurFade>
             );
           })}
           
           {/* Summary Card */}
-          <BlurFade delay={authorizations.length * 0.05}>
-          <div className="bg-indigo-600 rounded-2xl p-6 text-white flex flex-col justify-center items-center text-center shadow-lg shadow-indigo-200 h-full">
+          <div className="bg-indigo-600 rounded-2xl p-6 text-white flex flex-col justify-center items-center text-center shadow-lg shadow-indigo-200">
              <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center mb-4">
                 <FileCheck size={24} />
              </div>
@@ -154,12 +150,10 @@ const Compliance: React.FC<ComplianceProps> = ({ authorizations, evvLogs, onRene
                Run Renewal Report
              </button>
           </div>
-          </BlurFade>
         </div>
       )}
 
       {activeTab === 'evv' && (
-        <BlurFade delay={0.2}>
         <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -224,7 +218,6 @@ const Compliance: React.FC<ComplianceProps> = ({ authorizations, evvLogs, onRene
             </p>
           </div>
         </div>
-        </BlurFade>
       )}
 
       {selectedEVV && (

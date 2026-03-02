@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import { Staff, Session, Unavailability, SystemSettings } from '../types';
 import { HeartPulse, Clock, XCircle, Search, Plus, List, LayoutGrid, ChevronRight } from 'lucide-react';
 import { Cat, Dog, Rabbit, Bird, Fish, Turtle, Bug, Snail } from 'lucide-react';
-import { BlurFade } from '../components/ReactBits';
 
 const ANIMALS = [
   { id: 'cat', icon: Cat, color: 'bg-orange-100 text-orange-600' },
@@ -135,12 +134,11 @@ const StaffPage: React.FC<StaffPageProps> = ({
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
-                        {filteredStaff.map((staff, idx) => (
+                        {filteredStaff.map(staff => (
                             <tr 
                                 key={staff.id} 
                                 onClick={() => onSelectStaff(staff.id)}
-                                className="hover:bg-stone-50 cursor-pointer transition-colors group animate-in fade-in"
-                                style={{ animationDelay: `${idx * 0.05}s` }}
+                                className="hover:bg-stone-50 cursor-pointer transition-colors group"
                             >
                                 <td className="p-4">
                                     <div className="flex items-center">
@@ -180,9 +178,9 @@ const StaffPage: React.FC<StaffPageProps> = ({
             </div>
          ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-6">
-                {filteredStaff.map((staff, idx) => (
-                    <BlurFade key={staff.id} delay={idx * 0.05}>
+                {filteredStaff.map(staff => (
                     <div 
+                        key={staff.id} 
                         onClick={() => onSelectStaff(staff.id)}
                         className="bg-white p-5 rounded-2xl border border-stone-200 transition-all cursor-pointer hover:shadow-md hover:border-indigo-200 group relative overflow-hidden"
                     >
@@ -234,7 +232,6 @@ const StaffPage: React.FC<StaffPageProps> = ({
                             </div>
                         </div>
                     </div>
-                    </BlurFade>
                 ))}
             </div>
          )}
