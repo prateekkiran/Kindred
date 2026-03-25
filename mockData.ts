@@ -100,8 +100,8 @@ export const MOCK_CLIENTS: Client[] = [
     address: '123 Maple Ave, Springfield',
     diagnosis: 'ASD Level 2', 
     icd10: 'F84.0',
-    authorizedHours: 20, 
-    usedHours: 12, 
+    authorizedHours: 1200, // 1000 + 200
+    usedHours: 0, // 0 + 0 (0%)
     payerName: 'BlueCross BlueShield', 
     payerId: 'p1', 
     policies: [
@@ -124,8 +124,8 @@ export const MOCK_CLIENTS: Client[] = [
     address: '456 Oak Ln, Springfield',
     diagnosis: 'ASD Level 1', 
     icd10: 'F84.0',
-    authorizedHours: 15, 
-    usedHours: 14, 
+    authorizedHours: 600, 
+    usedHours: 300, // 50%
     payerName: 'Medicaid',
     payerId: 'p2', 
     policies: [
@@ -148,8 +148,8 @@ export const MOCK_CLIENTS: Client[] = [
     address: '789 Pine St, Springfield',
     diagnosis: 'ASD Level 3', 
     icd10: 'F84.0',
-    authorizedHours: 30, 
-    usedHours: 10, 
+    authorizedHours: 800, 
+    usedHours: 800, // 100%
     payerName: 'UnitedHealth',
     payerId: 'p3', 
     policies: [
@@ -591,11 +591,11 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     payer: 'BlueCross BlueShield',
     serviceCode: '97153',
     totalHours: 1000,
-    usedHours: 985,
+    usedHours: 0, // 0%
     startDate: '2023-01-01',
     endDate: new Date(new Date().setDate(new Date().getDate() + 10)).toISOString(),
-    status: 'EXHAUSTED',
-    notes: 'High utilization due to summer intensity increase.'
+    status: 'ACTIVE',
+    notes: 'New authorization period.'
   },
   {
     id: 'auth2',
@@ -605,10 +605,10 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     payer: 'Medicaid',
     serviceCode: '97153',
     totalHours: 600,
-    usedHours: 540,
+    usedHours: 300, // 50%
     startDate: '2023-03-01',
     endDate: new Date(new Date().setMonth(new Date().getMonth() + 2)).toISOString(),
-    status: 'WARNING'
+    status: 'ACTIVE'
   },
   {
     id: 'auth3',
@@ -618,10 +618,10 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     payer: 'UnitedHealth',
     serviceCode: '97153',
     totalHours: 800,
-    usedHours: 200,
+    usedHours: 800, // 100%
     startDate: '2023-06-01',
     endDate: new Date(new Date().setDate(new Date().getDate() + 25)).toISOString(),
-    status: 'ACTIVE'
+    status: 'EXHAUSTED'
   },
   {
     id: 'auth4',
@@ -631,7 +631,7 @@ export const MOCK_AUTHORIZATIONS: Authorization[] = [
     payer: 'BlueCross BlueShield',
     serviceCode: '97155',
     totalHours: 200,
-    usedHours: 45,
+    usedHours: 0, // 0%
     startDate: '2023-01-01',
     endDate: '2024-01-01',
     status: 'ACTIVE'

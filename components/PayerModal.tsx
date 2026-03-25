@@ -1,8 +1,23 @@
 
 import React, { useState, useEffect } from 'react';
 import { Payer, PayerRate, Office, RateOverride } from '../types';
-import { X, Save, Plus, Trash2, DollarSign, Tag, Clock, MapPin, ChevronDown, ChevronRight, Building2 } from 'lucide-react';
+import { X, Save, Plus, Trash2, DollarSign, Tag, Clock, MapPin, ChevronDown, ChevronRight, Building2, AlertTriangle } from 'lucide-react';
 import { MOCK_OFFICES } from '../mockData'; // In real app, pass offices as prop
+
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
 
 interface PayerModalProps {
   isOpen: boolean;
@@ -26,6 +41,9 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave,
   });
 
   const [expandedRateIndex, setExpandedRateIndex] = useState<number | null>(null);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+
+  const showAlert = (msg: string) => setAlertMessage(msg);
 
   useEffect(() => {
       if (payer) setFormData(payer);
@@ -77,7 +95,7 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave,
           newRates[rateIndex] = { ...newRates[rateIndex], overrides };
           setFormData({ ...formData, rates: newRates });
       } else {
-          alert("All offices already have overrides for this code.");
+          showAlert("All offices already have overrides for this code.");
       }
   };
 
@@ -344,6 +362,12 @@ const PayerModal: React.FC<PayerModalProps> = ({ isOpen, onClose, payer, onSave,
         </div>
 
       </div>
+      
+      <CustomAlert 
+          isOpen={alertMessage !== null} 
+          message={alertMessage || ''} 
+          onClose={() => setAlertMessage(null)} 
+      />
     </div>
   );
 };

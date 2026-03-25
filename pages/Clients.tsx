@@ -18,12 +18,12 @@ const ANIMALS = [
 
 interface ClientsProps {
   onSelectClient: (clientId: string) => void;
+  onAddClient: () => void;
   clients: Client[];
   setClients: React.Dispatch<React.SetStateAction<Client[]>>;
 }
 
-const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }) => {
-  const [isWizardOpen, setIsWizardOpen] = useState(false);
+const Clients: React.FC<ClientsProps> = ({ onSelectClient, onAddClient, clients, setClients }) => {
   const [viewMode, setViewMode] = useState<'LIST' | 'CARD'>(() => {
       return (localStorage.getItem('clients_view_mode') as 'LIST' | 'CARD') || 'CARD';
   });
@@ -107,7 +107,7 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
                 />
             </div>
             <button 
-                onClick={() => setIsWizardOpen(true)}
+                onClick={onAddClient}
                 className="bg-stone-900 text-white px-4 py-2 rounded-xl font-bold hover:bg-stone-800 transition-colors shadow-lg shadow-stone-200"
             >
                 + New Client
@@ -131,7 +131,7 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
                   </thead>
                   <tbody className="divide-y divide-stone-100">
                       {filteredClients.map(client => {
-                          const utilization = Math.round((client.usedHours / client.authorizedHours) * 100);
+                          const utilization = client.authorizedHours > 0 ? Math.round((client.usedHours / client.authorizedHours) * 100) : 0;
                           return (
                               <tr 
                                   key={client.id} 
@@ -183,7 +183,7 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
       ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-6">
             {filteredClients.map(client => {
-              const utilization = Math.round((client.usedHours / client.authorizedHours) * 100);
+              const utilization = client.authorizedHours > 0 ? Math.round((client.usedHours / client.authorizedHours) * 100) : 0;
               return (
                 <div 
                     key={client.id} 
@@ -234,12 +234,6 @@ const Clients: React.FC<ClientsProps> = ({ onSelectClient, clients, setClients }
           </div>
       )}
       </div>
-
-      <NewClientWizard 
-        isOpen={isWizardOpen}
-        onClose={() => setIsWizardOpen(false)}
-        onSave={handleSaveClient}
-      />
     </div>
   );
 };

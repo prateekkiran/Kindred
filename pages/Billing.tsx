@@ -1,10 +1,43 @@
 
 import React, { useState, useMemo } from 'react';
-import { Claim, ClaimStatus, BillingRuleResult, Payment, Session, EVVLog, Client, Payer, PayerRate } from '../types';
-import { FileText, AlertOctagon, CheckCircle2, DollarSign, Filter, RefreshCw, Send, XCircle, BrainCircuit, ArrowRight, BarChart2, PieChart, CreditCard, X, MousePointerClick, TrendingUp, Layers, Archive, Clock, CheckSquare, Square, Search, Sparkles, Mail, Tag, EyeOff } from 'lucide-react';
+import { Claim, ClaimStatus, BillingRuleResult, Payment, Session, EVVLog, Client, Payer, PayerRate, Notification } from '../types';
+import { FileText, AlertOctagon, CheckCircle2, DollarSign, Filter, RefreshCw, Send, XCircle, BrainCircuit, ArrowRight, BarChart2, PieChart, CreditCard, X, MousePointerClick, TrendingUp, Layers, Archive, Clock, CheckSquare, Square, Search, Sparkles, Mail, Tag, EyeOff, AlertTriangle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart as RePieChart, Pie } from 'recharts';
 import PaymentModal from '../components/PaymentModal';
 import { analyzeDenialWithThinking, generateAppealLetter } from '../services/geminiService';
+
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex gap-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={() => { onConfirm(); onCancel(); }} className="flex-1 py-2 bg-rose-600 text-white rounded-xl font-bold hover:bg-rose-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
 
 interface BillingProps {
   claims: Claim[];
@@ -15,9 +48,10 @@ interface BillingProps {
   payers: Payer[];   // Added for rule checking
   settings?: any;
   isPrivacyMode: boolean; // New prop for PHI scrubbing
+  onNotificationCreate?: (notification: Omit<Notification, 'id' | 'timestamp' | 'isRead'>) => void;
 }
 
-const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evvLogs = [], clients = [], payers = [], isPrivacyMode }) => {
+const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evvLogs = [], clients = [], payers = [], isPrivacyMode, onNotificationCreate }) => {
   const [activeView, setActiveView] = useState<'QUEUE' | 'ANALYTICS'>('QUEUE');
   const [queueTab, setQueueTab] = useState<'WORKLIST' | 'PENDING' | 'CLOSED'>('WORKLIST');
   const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
@@ -27,6 +61,15 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
   const [isGeneratingAppeal, setIsGeneratingAppeal] = useState(false);
   const [appealLetter, setAppealLetter] = useState<string | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  
+  const [confirmConfig, setConfirmConfig] = useState<{ isOpen: boolean, message: string, onConfirm: () => void } | null>(null);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+
+  const showConfirm = (message: string, onConfirm: () => void) => {
+      setConfirmConfig({ isOpen: true, message, onConfirm });
+  };
+
+  const showAlert = (msg: string) => setAlertMessage(msg);
   
   // Filters
   const [agingFilter, setAgingFilter] = useState<string | null>(null);
@@ -157,9 +200,11 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
   const handleScrub = () => {
     setIsScrubbing(true);
     setTimeout(() => {
+      let failedCount = 0;
       const updatedClaims = claims.map(c => {
         if (c.status === ClaimStatus.DRAFT || c.status === ClaimStatus.NEEDS_FIX) {
           const failures = runScrubber(c);
+          if (failures.length > 0) failedCount++;
           return {
             ...c,
             scrubFailures: failures,
@@ -170,6 +215,16 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
       });
       setClaims(updatedClaims);
       setIsScrubbing(false);
+      
+      if (failedCount > 0 && onNotificationCreate) {
+        onNotificationCreate({
+          title: 'Claim Scrubbing Failed',
+          message: `${failedCount} claim(s) failed the scrubbing process and need attention.`,
+          type: 'WARNING',
+          category: 'BILLING',
+          actionLabel: 'Review Claims'
+        });
+      }
     }, 1200);
   };
 
@@ -181,7 +236,7 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
       const claimsToSubmit = claims.filter(c => selectedIds.has(c.id));
       if (claimsToSubmit.length === 0) return;
 
-      if (confirm(`Submit ${claimsToSubmit.length} claims to clearinghouse?`)) {
+      showConfirm(`Submit ${claimsToSubmit.length} claims to clearinghouse?`, () => {
           setClaims(prev => prev.map(c => {
               if (selectedIds.has(c.id)) {
                   // Ensure we don't overwrite if already paid/closed, though unlikely in this view
@@ -195,14 +250,14 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
               return c;
           }));
           setSelectedIds(new Set());
-      }
+      });
   };
 
   const handleBulkPaid = () => {
       const claimsToPay = claims.filter(c => selectedIds.has(c.id));
       if (claimsToPay.length === 0) return;
 
-      if (confirm(`Mark ${claimsToPay.length} claims as fully PAID? This will record a full payment for the outstanding balance.`)) {
+      showConfirm(`Mark ${claimsToPay.length} claims as fully PAID? This will record a full payment for the outstanding balance.`, () => {
           setClaims(prev => prev.map(c => {
               if (selectedIds.has(c.id)) {
                   const outstanding = c.amount - (c.paidAmount || 0);
@@ -227,7 +282,7 @@ const Billing: React.FC<BillingProps> = ({ claims, setClaims, sessions = [], evv
               return c;
           }));
           setSelectedIds(new Set());
-      }
+      });
   };
   
   const handleAnalyzeDenial = async (claim: Claim) => {

@@ -1,6 +1,6 @@
 
 import { GoogleGenAI, Type } from "@google/genai";
-import { Session, Target, TrialResponse, Claim, Authorization, Staff, Client } from "../types";
+import { Session, Target, TrialResponse, Claim, Authorization, Staff, Client, WaitlistRequest } from "../types";
 
 // NOTE: In a real production app, never expose API keys on the client.
 // This should be proxied through a backend.
@@ -129,6 +129,72 @@ export const optimizeScheduleWithReasoning = async (
         return JSON.parse(response.text || "{}");
     } catch (error) {
         console.error("Reasoning Error:", error);
+        return null;
+    }
+};
+
+export const autoScheduleWaitlist = async (
+    waitlist: WaitlistRequest[],
+    staffList: Staff[],
+    sessions: Session[],
+    currentDate: Date
+): Promise<any> => {
+    if (!API_KEY) {
+        // Mock fallback
+        return {
+            reasoningTrace: "### System Fallback\n* Gemini API key missing.\n* Could not auto-schedule waitlist.",
+            scheduledSessions: []
+        };
+    }
+
+    const waitlistContext = waitlist.map(w => 
+        `- Request ID ${w.id}: Client ${w.clientName}, Service ${w.serviceCode}, Prefers ${w.preferredDays.join(', ')} at ${w.preferredTime}`
+    ).join('\n');
+
+    const staffContext = staffList.map(s => 
+        `- ${s.name} (Role: ${s.role}, Weekly Cap: ${s.weeklyHours}h)`
+    ).join('\n');
+
+    const prompt = `
+        You are an AI Scheduling Assistant for an ABA clinic.
+        
+        Task:
+        Take the following waitlist requests and find the best available slots in the upcoming week for them, assigning appropriate staff.
+        
+        Current Date: ${currentDate.toISOString().split('T')[0]}
+        
+        Waitlist:
+        ${waitlistContext}
+
+        Available Staff:
+        ${staffContext}
+
+        Rules:
+        1. Match the preferred days and times as closely as possible.
+        2. Assign a staff member with the correct role (RBT for 97153, BCBA for 97151/97155).
+        3. Ensure the time slot is in the future (after Current Date).
+        4. Provide a reasoning trace explaining your choices.
+
+        Return JSON ONLY:
+        {
+            "reasoningTrace": "markdown string...",
+            "scheduledSessions": [
+                { "waitlistId": "string", "clientId": "string", "clientName": "string", "staffId": "string", "startTime": "YYYY-MM-DDTHH:mm:00Z", "durationMinutes": 120, "serviceCode": "string" }
+            ]
+        }
+    `;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                responseMimeType: 'application/json'
+            }
+        });
+        return JSON.parse(response.text || "{}");
+    } catch (error) {
+        console.error("Auto-Schedule Error:", error);
         return null;
     }
 };

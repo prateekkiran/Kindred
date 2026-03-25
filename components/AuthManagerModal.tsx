@@ -3,6 +3,21 @@ import React, { useState, useEffect } from 'react';
 import { Authorization, Payer, Client } from '../types';
 import { X, Plus, Calendar, Clock, AlertTriangle, ShieldCheck, CheckCircle2, Trash2 } from 'lucide-react';
 
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
+
 interface AuthManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -28,6 +43,9 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({
 }) => {
   const [view, setView] = useState<'LIST' | 'FORM'>(startInCreateMode ? 'FORM' : 'LIST');
   const [editingAuth, setEditingAuth] = useState<Authorization | null>(null);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+
+  const showAlert = (msg: string) => setAlertMessage(msg);
 
   // Form State
   const [payerName, setPayerName] = useState('');
@@ -93,11 +111,23 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({
       }
   }, [editingAuth, client, isOpen, prefillAuth]);
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const generateUUID = () => {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+          return crypto.randomUUID();
+      }
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+          const r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+          return v.toString(16);
+      });
+  };
+
   const handleSubmit = () => {
       if (!payerName || !serviceCode || !startDate || !endDate) return;
 
       const newAuth: Authorization = {
-          id: editingAuth ? editingAuth.id : Math.random().toString(36).substr(2, 9),
+          id: editingAuth ? editingAuth.id : generateUUID(),
           authNumber: authNumber,
           clientId: client.id,
           clientName: client.name,
@@ -172,7 +202,7 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({
                                 </div>
                                 <div className="divide-y divide-stone-100">
                                     {auths.map(auth => {
-                                        const percent = Math.round((auth.usedHours / auth.totalHours) * 100);
+                                        const percent = auth.totalHours > 0 ? Math.round((auth.usedHours / auth.totalHours) * 100) : 0;
                                         return (
                                             <div key={auth.id} className="p-4 flex items-center justify-between hover:bg-stone-50 transition-colors group">
                                                 <div className="flex items-center space-x-4 flex-1">
@@ -191,11 +221,35 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="flex space-x-2 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <button onClick={() => { setEditingAuth(auth); setView('FORM'); }} className="text-xs text-stone-500 hover:text-indigo-600 font-bold underline">Edit</button>
-                                                    <button onClick={() => { if(confirm('Delete?')) onDeleteAuth(auth.id); }} className="text-xs text-stone-500 hover:text-red-600">
-                                                        <Trash2 size={14} />
-                                                    </button>
+                                                <div className="flex space-x-2 ml-4">
+                                                    {confirmDeleteId === auth.id ? (
+                                                        <div className="flex items-center space-x-2 animate-in fade-in slide-in-from-right-2">
+                                                            <span className="text-[10px] font-bold text-red-500 uppercase">Confirm?</span>
+                                                            <button 
+                                                                onClick={() => { onDeleteAuth(auth.id); setConfirmDeleteId(null); }}
+                                                                className="bg-red-500 text-white text-[10px] px-2 py-1 rounded font-bold hover:bg-red-600"
+                                                            >
+                                                                Yes
+                                                            </button>
+                                                            <button 
+                                                                onClick={() => setConfirmDeleteId(null)}
+                                                                className="bg-stone-200 text-stone-600 text-[10px] px-2 py-1 rounded font-bold hover:bg-stone-300"
+                                                            >
+                                                                No
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <button onClick={() => { setEditingAuth(auth); setView('FORM'); }} className="text-xs text-stone-500 hover:text-indigo-600 font-bold underline">Edit</button>
+                                                            <button 
+                                                                onClick={() => setConfirmDeleteId(auth.id)} 
+                                                                className="text-xs text-stone-400 hover:text-red-600 p-1 rounded-md hover:bg-stone-100 transition-colors"
+                                                                title="Delete Authorization"
+                                                            >
+                                                                <Trash2 size={16} />
+                                                            </button>
+                                                        </>
+                                                    )}
                                                 </div>
                                             </div>
                                         );
@@ -213,20 +267,39 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({
 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-2">
-                            <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Payer / Policy</label>
-                            <select 
-                                value={payerName}
-                                onChange={(e) => setPayerName(e.target.value)}
-                                className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
-                            >
-                                <option value="">-- Select Policy --</option>
-                                {client.policies?.map(pol => (
-                                    <option key={pol.id} value={pol.payerName}>{pol.payerName} ({pol.relationship}) - ID: {pol.memberId}</option>
-                                ))}
-                                {/* Fallback if no policies configured yet or to allow arbitrary */}
-                                <option value={client.payerName}>{client.payerName} (Default)</option>
-                                <option value="Private">Private Pay</option>
-                            </select>
+                            <div className="flex justify-between items-center mb-2">
+                                <label className="block text-xs font-bold text-stone-500 uppercase">Payer / Policy</label>
+                                {(!client.policies || client.policies.length === 0) && (
+                                    <button 
+                                        onClick={() => {
+                                            // This is a bit tricky since we need to open the other modal
+                                            // For now, we'll just show a message, but we could trigger a callback
+                                            showAlert("Please go to the 'Edit Client' modal to add an insurance policy first.");
+                                        }}
+                                        className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                    >
+                                        + Add Policy in Master Profile
+                                    </button>
+                                )}
+                            </div>
+                            {(!client.policies || client.policies.length === 0) ? (
+                                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-700 text-sm flex flex-col items-center text-center">
+                                    <AlertTriangle size={24} className="mb-2 text-amber-500" />
+                                    <p className="font-bold mb-1">No insurance policies found</p>
+                                    <p className="text-xs opacity-80">Authorizations must be linked to a valid insurance policy on the client's master profile.</p>
+                                </div>
+                            ) : (
+                                <select 
+                                    value={payerName}
+                                    onChange={(e) => setPayerName(e.target.value)}
+                                    className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
+                                >
+                                    <option value="">-- Select Policy --</option>
+                                    {client.policies.map(pol => (
+                                        <option key={pol.id} value={pol.payerName}>{pol.payerName} ({pol.relationship}) - ID: {pol.memberId}</option>
+                                    ))}
+                                </select>
+                            )}
                         </div>
 
                         <div>
@@ -298,7 +371,15 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({
 
                     <div className="flex justify-end space-x-3 pt-4 border-t border-stone-100">
                         <button onClick={() => setView('LIST')} className="px-4 py-2 text-stone-500 font-bold hover:text-stone-700">Cancel</button>
-                        <button onClick={handleSubmit} className="px-6 py-2 bg-stone-900 text-white font-bold rounded-xl hover:bg-stone-800 transition-colors shadow-lg">
+                        <button 
+                            onClick={handleSubmit} 
+                            disabled={!client.policies || client.policies.length === 0}
+                            className={`px-6 py-2 font-bold rounded-xl transition-colors shadow-lg ${
+                                (!client.policies || client.policies.length === 0) 
+                                ? 'bg-stone-300 text-stone-500 cursor-not-allowed' 
+                                : 'bg-stone-900 text-white hover:bg-stone-800'
+                            }`}
+                        >
                             {editingAuth ? 'Update Line Item' : 'Add Line Item'}
                         </button>
                     </div>
@@ -307,6 +388,12 @@ const AuthManagerModal: React.FC<AuthManagerModalProps> = ({
         </div>
 
       </div>
+      
+      <CustomAlert 
+          isOpen={alertMessage !== null} 
+          message={alertMessage || ''} 
+          onClose={() => setAlertMessage(null)} 
+      />
     </div>
   );
 };

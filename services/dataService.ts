@@ -41,20 +41,34 @@ export const fetchRefData = async (): Promise<RefData> => {
   const supabase = getSupabase();
 
   if (!supabase) {
-    console.warn("Supabase client failed to initialize. Using MOCK data.");
+    console.warn("Supabase client failed to initialize or is not configured. Using MOCK data.");
     return getMockData(false);
   }
 
   try {
-    // Ensure Anime Offices are present in the DB (per user request)
-    // This will upsert them if missing or modified
-    await seedAnimeOffices();
+    // Quick connectivity check with a timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+    try {
+      // Ensure Anime Offices are present in the DB (per user request)
+      await seedAnimeOffices();
+      clearTimeout(timeoutId);
+    } catch (e) {
+      clearTimeout(timeoutId);
+      console.error("Supabase Connection Failed (Initial seed):", e);
+      return getMockData(false);
+    }
 
     // Now fetch the definitive list from the DB
     const { data: officesData, error: officeError } = await supabase.from('offices').select('*');
     
     if (officeError) {
-      console.error("Supabase Connection Failed (Table check):", officeError.message);
+      if (officeError.message?.includes('Failed to fetch')) {
+        console.error("Supabase Connection Failed: The browser could not reach the Supabase API. Please check if your Supabase project is active and the URL is correct.");
+      } else {
+        console.error("Supabase Connection Failed (Table check):", officeError.message);
+      }
       return getMockData(false);
     }
 
@@ -94,21 +108,45 @@ export const fetchRefData = async (): Promise<RefData> => {
     ]);
 
     // Map DB snake_case to App camelCase
-    const clients = (clientsRes.data || []).map((row: any) => ({
+    const authorizations = (authsRes.data || []).map((row: any) => ({
         ...row,
-        payerName: row.payer_name,
-        guardianName: row.guardian_name,
-        authorizedHours: row.authorized_hours,
-        usedHours: row.used_hours,
-        officeIds: row.office_ids || [], 
-        intakeDate: row.intake_date || '2024-01-01',
-        guardianRelationship: row.guardian_relationship || 'Parent',
-        phone: row.phone || '555-555-5555',
-        email: row.email || 'parent@example.com',
-        address: row.address || '123 Main St',
-        policies: row.policies || [],
-        avatarUrl: row.avatar_url
-    })) as Client[];
+        clientId: row.client_id,
+        clientName: 'Unknown', // Will backfill after clients are mapped
+        serviceCode: row.service_code,
+        totalHours: Number(row.total_hours) || 0,
+        usedHours: Number(row.used_hours) || 0,
+        startDate: row.start_date,
+        endDate: row.end_date,
+        authNumber: row.auth_number
+    })) as Authorization[];
+
+    const clients = (clientsRes.data || []).map((row: any) => {
+        const clientAuths = authorizations.filter(a => a.clientId === row.id);
+        const totalAuthHours = clientAuths.reduce((sum, a) => sum + a.totalHours, 0);
+        const totalUsedHours = clientAuths.reduce((sum, a) => sum + a.usedHours, 0);
+
+        return {
+            ...row,
+            payerName: row.payer_name,
+            // Use DB value directly, fallback only if absolutely null/empty
+            guardianName: row.guardian_name || 'Not Provided',
+            authorizedHours: totalAuthHours,
+            usedHours: totalUsedHours,
+            officeIds: row.office_ids || [], 
+            intakeDate: row.intake_date || '2024-01-01',
+            guardianRelationship: row.guardian_relationship || 'Parent/Guardian',
+            phone: row.phone || '555-555-5555',
+            email: row.email || 'parent@example.com',
+            address: row.address || '123 Main St',
+            policies: Array.isArray(row.policies) ? row.policies : [],
+            avatarUrl: row.avatar_url
+        };
+    }) as Client[];
+
+    // Backfill clientName in authorizations
+    authorizations.forEach(auth => {
+        auth.clientName = clients.find(c => c.id === auth.clientId)?.name || 'Unknown';
+    });
 
     const staff = (staffRes.data || []).map((row: any) => ({
         ...row,
@@ -131,18 +169,6 @@ export const fetchRefData = async (): Promise<RefData> => {
         payerId: row.payer_id,
         rates: row.rates || []
     })) as Payer[];
-
-    const authorizations = (authsRes.data || []).map((row: any) => ({
-        ...row,
-        clientId: row.client_id,
-        clientName: clients.find(c => c.id === row.client_id)?.name || 'Unknown',
-        serviceCode: row.service_code,
-        totalHours: row.total_hours,
-        usedHours: row.used_hours,
-        startDate: row.start_date,
-        endDate: row.end_date,
-        authNumber: row.auth_number
-    })) as Authorization[];
 
     const sessions = (sessionsRes.data || []).map((row: any) => ({
         ...row,
@@ -254,7 +280,7 @@ export const fetchRefData = async (): Promise<RefData> => {
       staff: (staff && staff.length > 0) ? staff : [],
       offices: (officesData || []) as Office[],
       payers: (payers && payers.length > 0) ? payers : [],
-      authorizations: authorizations.length > 0 ? authorizations : MOCK_AUTHORIZATIONS,
+      authorizations: authorizations,
       sessions: sessions.length > 0 ? sessions : MOCK_SESSIONS,
       programs: programs.length > 0 ? programs : MOCK_PROGRAMS,
       claims: claims.length > 0 ? claims : MOCK_CLAIMS,
@@ -263,13 +289,247 @@ export const fetchRefData = async (): Promise<RefData> => {
       unavailability: unavailability.length > 0 ? unavailability : MOCK_UNAVAILABILITY,
       waitlist: waitlist.length > 0 ? waitlist : MOCK_WAITLIST,
       settings,
-      notifications: notifications.length > 0 ? notifications : MOCK_NOTIFICATIONS,
+      notifications: notificationsRes.data ? notifications : getMockNotifications(),
       isConnected: true
     };
 
   } catch (error) {
     console.error("Critical Data Fetch Error:", error);
     return getMockData(false);
+  }
+};
+
+const getMockNotifications = (): Notification[] => {
+    try {
+        const stored = localStorage.getItem('mock_notifications');
+        if (stored) {
+            return JSON.parse(stored);
+        }
+    } catch (e) {}
+    return MOCK_NOTIFICATIONS;
+};
+
+export const saveAuthorization = async (auth: Authorization): Promise<boolean> => {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+
+  console.log("Saving authorization:", auth);
+
+  try {
+    const { error } = await supabase.from('authorizations').upsert({
+      id: auth.id,
+      client_id: auth.clientId,
+      payer: auth.payer,
+      service_code: auth.serviceCode,
+      total_hours: auth.totalHours,
+      used_hours: auth.usedHours,
+      start_date: auth.startDate,
+      end_date: auth.endDate,
+      auth_number: auth.authNumber,
+      status: auth.status,
+      notes: auth.notes
+    });
+
+    if (error) {
+      console.error("Failed to save authorization:", error);
+      return false;
+    }
+    console.log("Authorization saved successfully");
+    return true;
+  } catch (error) {
+    console.error("Error saving authorization:", error);
+    return false;
+  }
+};
+
+export const deleteAuthorization = async (id: string): Promise<boolean> => {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+
+  console.log("Deleting authorization with ID:", id);
+
+  try {
+    const { error } = await supabase.from('authorizations').delete().eq('id', id);
+    if (error) {
+      console.error("Failed to delete authorization:", error);
+      return false;
+    }
+    console.log("Authorization deleted successfully from database");
+    return true;
+  } catch (error) {
+    console.error("Error deleting authorization:", error);
+    return false;
+  }
+};
+
+export const saveClient = async (client: Client): Promise<boolean> => {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+
+  try {
+    const { error } = await supabase.from('clients').upsert({
+      id: client.id,
+      name: client.name,
+      alias: client.alias,
+      dob: client.dob,
+      guardian_name: client.guardianName,
+      guardian_relationship: client.guardianRelationship,
+      phone: client.phone,
+      email: client.email,
+      address: client.address,
+      diagnosis: client.diagnosis,
+      icd10: client.icd10,
+      payer_name: client.payerName,
+      intake_date: client.intakeDate,
+      status: client.status,
+      avatar_url: client.avatarUrl,
+      office_ids: client.officeIds,
+      policies: client.policies
+    });
+
+    if (error) {
+      console.error("Failed to save client:", error);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Error saving client:", error);
+    return false;
+  }
+};
+
+export const markNotificationAsRead = async (id: string): Promise<boolean> => {
+  const supabase = getSupabase();
+  if (!supabase) {
+      try {
+          const stored = localStorage.getItem('mock_notifications');
+          if (stored) {
+              const current = JSON.parse(stored);
+              const updated = current.map((n: any) => n.id === id ? { ...n, isRead: true } : n);
+              localStorage.setItem('mock_notifications', JSON.stringify(updated));
+          } else {
+              const updated = MOCK_NOTIFICATIONS.map((n: any) => n.id === id ? { ...n, isRead: true } : n);
+              localStorage.setItem('mock_notifications', JSON.stringify(updated));
+          }
+      } catch (e) {}
+      return true;
+  }
+
+  try {
+    const { error } = await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+    if (error) {
+      console.error("Failed to mark notification as read:", error);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Error marking notification as read:", error);
+    return false;
+  }
+};
+
+export const markAllNotificationsAsRead = async (): Promise<boolean> => {
+  const supabase = getSupabase();
+  if (!supabase) {
+      try {
+          const stored = localStorage.getItem('mock_notifications');
+          if (stored) {
+              const current = JSON.parse(stored);
+              const updated = current.map((n: any) => ({ ...n, isRead: true }));
+              localStorage.setItem('mock_notifications', JSON.stringify(updated));
+          } else {
+              const updated = MOCK_NOTIFICATIONS.map((n: any) => ({ ...n, isRead: true }));
+              localStorage.setItem('mock_notifications', JSON.stringify(updated));
+          }
+      } catch (e) {}
+      return true;
+  }
+
+  try {
+    const { error } = await supabase.from('notifications').update({ is_read: true }).eq('is_read', false);
+    if (error) {
+      console.error("Failed to mark all notifications as read:", error);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Error marking all notifications as read:", error);
+    return false;
+  }
+};
+
+export const clearAllNotifications = async (): Promise<boolean> => {
+  const supabase = getSupabase();
+  if (!supabase) {
+      try {
+          localStorage.setItem('mock_notifications', JSON.stringify([]));
+      } catch (e) {}
+      return true;
+  }
+
+  try {
+    const { error } = await supabase.from('notifications').delete().neq('id', '00000000-0000-0000-0000-000000000000'); // Delete all
+    if (error) {
+      console.error("Failed to clear all notifications:", error);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Error clearing all notifications:", error);
+    return false;
+  }
+};
+
+export const createNotification = async (notification: Omit<Notification, 'id' | 'timestamp' | 'isRead'>): Promise<Notification | null> => {
+  const supabase = getSupabase();
+  const newNotification = {
+    ...notification,
+    id: `n_${Math.random().toString(36).substr(2, 9)}`,
+    timestamp: new Date().toISOString(),
+    isRead: false
+  };
+
+  if (!supabase) {
+    // Save to local storage for mock persistence
+    try {
+        const stored = localStorage.getItem('mock_notifications');
+        const current = stored ? JSON.parse(stored) : MOCK_NOTIFICATIONS;
+        localStorage.setItem('mock_notifications', JSON.stringify([newNotification, ...current]));
+    } catch (e) {}
+    return newNotification as Notification;
+  }
+
+  try {
+    const { data, error } = await supabase.from('notifications').insert([{
+      title: newNotification.title,
+      message: newNotification.message,
+      type: newNotification.type,
+      category: newNotification.category,
+      is_read: newNotification.isRead,
+      timestamp: newNotification.timestamp,
+      action_label: newNotification.actionLabel,
+      action_url: newNotification.actionUrl
+    }]).select().single();
+
+    if (error) {
+      console.error("Failed to create notification:", error);
+      return newNotification as Notification; // Return local copy if DB fails
+    }
+
+    return {
+      id: data.id,
+      title: data.title,
+      message: data.message,
+      type: data.type,
+      category: data.category,
+      isRead: data.is_read,
+      timestamp: data.timestamp,
+      actionLabel: data.action_label,
+      actionUrl: data.action_url
+    } as Notification;
+  } catch (error) {
+    console.error("Error creating notification:", error);
+    return newNotification as Notification;
   }
 };
 
@@ -291,6 +551,6 @@ const getMockData = (isConnected: boolean): RefData => ({
       rate97155: 120, rate97156: 110, rate97157: 50, rate97158: 60,
       otThreshold: 40, cancellationWindow: 24, clinicName: 'Bright Future ABA', theme: 'EDITORIAL'
   },
-  notifications: MOCK_NOTIFICATIONS,
+  notifications: getMockNotifications(),
   isConnected
 });

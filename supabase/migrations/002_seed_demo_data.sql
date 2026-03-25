@@ -69,6 +69,10 @@ CREATE TABLE public.clients (
     alias TEXT,
     dob DATE,
     guardian_name TEXT,
+    guardian_relationship TEXT,
+    phone TEXT,
+    email TEXT,
+    address TEXT,
     diagnosis TEXT,
     icd10 TEXT,
     payer_name TEXT,
@@ -78,7 +82,9 @@ CREATE TABLE public.clients (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()),
     authorized_hours NUMERIC DEFAULT 0,
     used_hours NUMERIC DEFAULT 0,
-    intake_date DATE DEFAULT CURRENT_DATE
+    intake_date DATE DEFAULT CURRENT_DATE,
+    avatar_url TEXT,
+    policies JSONB DEFAULT '[]'::jsonb
 );
 ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Authenticated users full access" ON public.clients FOR ALL TO authenticated USING (true) WITH CHECK (true);
@@ -183,17 +189,17 @@ INSERT INTO public.staff (id, name, role, email, burnout_score, weekly_hours_cap
 (uuid_generate_v4(), 'Jessica Taylor', 'RBT', 'jessica@kindred.app', 10, 25, 0);
 
 -- CLIENTS (5)
-INSERT INTO public.clients (id, name, diagnosis, payer_name, status, office_ids, authorized_hours, used_hours, dob) VALUES
+INSERT INTO public.clients (id, name, diagnosis, payer_name, status, office_ids, authorized_hours, used_hours, dob, guardian_name, guardian_relationship, phone, email, address) VALUES
 (uuid_generate_v4(), 'Liam Johnson', 'ASD Level 2', 'BlueCross BlueShield', 'ACTIVE', 
-    ARRAY[(SELECT id FROM public.offices WHERE name = 'Sunrise Autism Center' LIMIT 1)], 20, 12, '2016-05-14'),
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Sunrise Autism Center' LIMIT 1)], 20, 18, '2016-05-14', 'Sarah Johnson', 'Mother', '555-0101', 'sarah.j@example.com', '123 Sunrise Blvd, Miami, FL'),
 (uuid_generate_v4(), 'Olivia Smith', 'ASD Level 1', 'Aetna Better Health', 'ACTIVE', 
-    ARRAY[(SELECT id FROM public.offices WHERE name = 'Evergreen Therapy' LIMIT 1)], 15, 5, '2018-02-20'),
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Evergreen Therapy' LIMIT 1)], 15, 14, '2018-02-20', 'Michael Smith', 'Father', '555-0102', 'mike.s@example.com', '456 Pine St, Seattle, WA'),
 (uuid_generate_v4(), 'Noah Williams', 'ASD Level 3', 'Cigna Behavioral', 'ACTIVE', 
-    ARRAY[(SELECT id FROM public.offices WHERE name = 'Blue Ridge ABA' LIMIT 1)], 30, 28, '2015-11-10'),
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Blue Ridge ABA' LIMIT 1)], 30, 10, '2015-11-10', 'Emily Williams', 'Mother', '555-0103', 'emily.w@example.com', '789 Mountain Rd, Asheville, NC'),
 (uuid_generate_v4(), 'Emma Brown', 'ASD Level 2', 'UnitedHealthcare', 'ACTIVE', 
-    ARRAY[(SELECT id FROM public.offices WHERE name = 'Golden Gate Behavioral' LIMIT 1)], 25, 10, '2017-07-07'),
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Golden Gate Behavioral' LIMIT 1)], 25, 22, '2017-07-07', 'David Brown', 'Father', '555-0104', 'david.b@example.com', '321 Bridge Ln, San Francisco, CA'),
 (uuid_generate_v4(), 'Ava Jones', 'ASD Level 1', 'State Medicaid', 'ACTIVE', 
-    ARRAY[(SELECT id FROM public.offices WHERE name = 'Lone Star Learning' LIMIT 1)], 10, 2, '2019-01-01');
+    ARRAY[(SELECT id FROM public.offices WHERE name = 'Lone Star Learning' LIMIT 1)], 10, 5, '2019-01-01', 'Jessica Jones', 'Mother', '555-0105', 'jessica.j@example.com', '654 Cowboy Way, Austin, TX');
 
 -- SESSIONS (15)
 -- Generating 15 sessions by crossing staff and clients.
@@ -221,8 +227,16 @@ SELECT
     payer_name,
     '97153',
     authorized_hours * 26, -- 6 months roughly
-    used_hours,
-    CURRENT_DATE,
-    CURRENT_DATE + INTERVAL '6 months',
+    -- Generate varied utilization: 0%, 50%, 100%
+    FLOOR((authorized_hours * 26) * (
+        CASE (row_number() OVER (ORDER BY name)) % 3
+            WHEN 0 THEN 0.00 -- 0%
+            WHEN 1 THEN 0.50 -- 50%
+            WHEN 2 THEN 1.00 -- 100%
+            ELSE 0.50
+        END
+    )),
+    CURRENT_DATE - INTERVAL '3 months',
+    CURRENT_DATE + INTERVAL '3 months',
     'ACTIVE'
 FROM public.clients;

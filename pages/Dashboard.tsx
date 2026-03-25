@@ -2,6 +2,7 @@
 import React, { useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { DollarSign, Activity, Users, AlertCircle, Play, Calendar, ChevronRight, CheckSquare, Clock, MapPin, Navigation, BookOpen, Star, Sparkles, Cloud, Database } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Session, Claim, SessionStatus, Task, ClaimStatus } from '../types';
 
 interface DashboardProps {
@@ -13,8 +14,12 @@ interface DashboardProps {
   isCloudConnected?: boolean;
 }
 
-const StatCard: React.FC<{ title: string; value: string; trend: string; icon: any; color: string; tooltip: string }> = ({ title, value, trend, icon: Icon, color, tooltip }) => (
-  <div 
+const StatCard: React.FC<{ title: string; value: string; trend: string; icon: any; color: string; tooltip: string; index: number }> = ({ title, value, trend, icon: Icon, color, tooltip, index }) => (
+  <motion.div 
+    initial={{ opacity: 0, scale: 0.8 }}
+    whileInView={{ opacity: 1, scale: 1 }}
+    viewport={{ once: true, margin: "-50px" }}
+    transition={{ duration: 0.5, delay: index * 0.1, type: "spring", bounce: 0.5 }}
     className="card-sticker p-6 rounded-2xl relative overflow-hidden group" 
     title={tooltip}
   >
@@ -36,7 +41,7 @@ const StatCard: React.FC<{ title: string; value: string; trend: string; icon: an
       <span className="text-stone-900 text-xs font-extrabold bg-quaternary px-2 py-1 rounded-full border border-stone-800 shadow-[2px_2px_0px_0px_#1E293B] group-hover:shadow-none transition-shadow">{trend}</span>
       <span className="text-stone-500 text-xs font-bold ml-2">vs last week</span>
     </div>
-  </div>
+  </motion.div>
 );
 
 const Dashboard: React.FC<DashboardProps> = ({ sessions, claims, tasks, onStartSession, onTaskClick, isCloudConnected = false }) => {
@@ -126,10 +131,10 @@ const Dashboard: React.FC<DashboardProps> = ({ sessions, claims, tasks, onStartS
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard title="Total Revenue" value={`$${totalRevenue.toLocaleString()}`} trend="+12%" icon={DollarSign} color="bg-accent" tooltip="Total value of all claims in system" />
-        <StatCard title="Billable Util." value={`${utilizationRate}%`} trend="+2.4%" icon={Activity} color="bg-quaternary" tooltip="Percentage of standard 40h week scheduled" />
-        <StatCard title="Active Clients" value={activeClientsCount.toString()} trend="+3" icon={Users} color="bg-secondary" tooltip="Clients with sessions in the system" />
-        <StatCard title="Billing Alerts" value={billingAlertsCount.toString()} trend={billingAlertsCount > 0 ? "-2" : "0"} icon={AlertCircle} color="bg-tertiary" tooltip="Claims Denied or Needing Fix" />
+        <StatCard index={0} title="Total Revenue" value={`$${totalRevenue.toLocaleString()}`} trend="+12%" icon={DollarSign} color="bg-accent" tooltip="Total value of all claims in system" />
+        <StatCard index={1} title="Billable Util." value={`${utilizationRate}%`} trend="+2.4%" icon={Activity} color="bg-quaternary" tooltip="Percentage of standard 40h week scheduled" />
+        <StatCard index={2} title="Active Clients" value={activeClientsCount.toString()} trend="+3" icon={Users} color="bg-secondary" tooltip="Clients with sessions in the system" />
+        <StatCard index={3} title="Billing Alerts" value={billingAlertsCount.toString()} trend={billingAlertsCount > 0 ? "-2" : "0"} icon={AlertCircle} color="bg-tertiary" tooltip="Claims Denied or Needing Fix" />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">

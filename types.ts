@@ -381,6 +381,7 @@ export interface Notification {
   isRead: boolean;
   category: 'BILLING' | 'STAFF' | 'SCHEDULING' | 'CLINICAL';
   actionLabel?: string;
+  actionUrl?: string;
 }
 
 export interface ClientDocument {

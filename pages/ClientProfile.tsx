@@ -11,7 +11,25 @@ import SessionDetailModal from '../components/SessionDetailModal';
 import EditClientModal from '../components/EditClientModal';
 import DocumentViewerModal from '../components/DocumentViewerModal';
 import AuthManagerModal from '../components/AuthManagerModal';
-import { Cat, Dog, Rabbit, Bird, Fish, Turtle, Bug, Snail } from 'lucide-react';
+import { Cat, Dog, Rabbit, Bird, Fish, Turtle, Bug, Snail, AlertTriangle } from 'lucide-react';
+
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex space-x-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={onConfirm} className="flex-1 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 const ANIMALS = [
   { id: 'cat', icon: Cat, color: 'bg-orange-100 text-orange-600' },
@@ -35,6 +53,8 @@ interface ClientProfileProps {
   onEditProgram: () => void;
   onScheduleSession: () => void;
   onUpdateClient: (updatedClient: Client) => void;
+  onUpdateAuth: (auth: Authorization) => void;
+  onDeleteAuth: (authId: string) => void;
 }
 
 const ClientProfile: React.FC<ClientProfileProps> = ({ 
@@ -46,7 +66,9 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   onBack, 
   onEditProgram,
   onScheduleSession,
-  onUpdateClient
+  onUpdateClient,
+  onUpdateAuth,
+  onDeleteAuth
 }) => {
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'DOCUMENTS' | 'BEHAVIOR'>('OVERVIEW');
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
@@ -59,6 +81,9 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
   // Auth Management
   const [isAuthManagerOpen, setIsAuthManagerOpen] = useState(false);
   const [localAuths, setLocalAuths] = useState<Authorization[]>(authorizations);
+  
+  const [confirmConfig, setConfirmConfig] = useState<{ message: string, onConfirm: () => void } | null>(null);
+  const showConfirm = (msg: string, onConfirm: () => void) => setConfirmConfig({ message: msg, onConfirm });
 
   // Behavior Analytics State
   const [timeRange, setTimeRange] = useState<'14D' | '30D' | '90D' | '6M'>('30D');
@@ -158,22 +183,28 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
       if (action === 'VIEW') {
           setSelectedDoc(doc);
       } else if (action === 'DELETE') {
-          if (confirm(`Are you sure you want to archive "${doc.name}"?`)) {
+          showConfirm(`Are you sure you want to archive "${doc.name}"?`, () => {
               setClientDocs(prev => prev.filter(d => d.id !== doc.id));
-          }
+          });
       }
   };
 
   const handleSaveAuth = (newAuth: Authorization) => {
+      // Optimistic update
       if (localAuths.some(a => a.id === newAuth.id)) {
           setLocalAuths(prev => prev.map(a => a.id === newAuth.id ? newAuth : a));
       } else {
           setLocalAuths(prev => [...prev, newAuth]);
       }
+      // Persist
+      onUpdateAuth(newAuth);
   };
 
   const handleDeleteAuth = (id: string) => {
+      // Optimistic update
       setLocalAuths(prev => prev.filter(a => a.id !== id));
+      // Persist
+      onDeleteAuth(id);
   };
 
   const getInternalIcon = (id: string) => {
@@ -306,6 +337,58 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
                             </div>
                         </div>
                     </div>
+                    </div>
+                </div>
+
+                {/* Insurance Policies Card */}
+                <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm">
+                    <div className="flex justify-between items-center mb-4">
+                        <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide flex items-center">
+                            <Shield size={16} className="mr-2 text-emerald-500" /> Insurance Policies
+                        </h3>
+                        <button 
+                            onClick={() => setIsEditClientOpen(true)}
+                            className="text-stone-400 hover:text-indigo-600 transition-colors"
+                            title="Manage Policies"
+                        >
+                            <Settings size={16} />
+                        </button>
+                    </div>
+                    
+                    <div className="space-y-3">
+                        {client.policies && client.policies.length > 0 ? (
+                            client.policies.map(policy => (
+                                <div key={policy.id} className="p-3 bg-stone-50 rounded-xl border border-stone-100">
+                                    <div className="flex justify-between items-start mb-1">
+                                        <span className="text-xs font-bold text-stone-800">{policy.payerName}</span>
+                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${policy.relationship === 'PRIMARY' ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-200 text-stone-600'}`}>
+                                            {policy.relationship}
+                                        </span>
+                                    </div>
+                                    <div className="flex justify-between text-[10px] text-stone-500">
+                                        <span>ID: {policy.memberId}</span>
+                                        <span className={policy.status === 'ACTIVE' ? 'text-emerald-600' : 'text-red-600'}>{policy.status}</span>
+                                    </div>
+                                </div>
+                            ))
+                        ) : client.payerName ? (
+                            <div className="p-3 bg-stone-50 rounded-xl border border-stone-100 border-dashed">
+                                <div className="flex justify-between items-start mb-1">
+                                    <span className="text-xs font-bold text-stone-800">{client.payerName}</span>
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded uppercase bg-amber-100 text-amber-700">
+                                        UNMAPPED
+                                    </span>
+                                </div>
+                                <p className="text-[10px] text-stone-400 italic">Policy details not configured. Click settings to map.</p>
+                            </div>
+                        ) : (
+                            <div className="text-center py-4 bg-stone-50 rounded-xl border border-dashed border-stone-200">
+                                <p className="text-stone-400 text-xs">No policies configured.</p>
+                                <button onClick={() => setIsEditClientOpen(true)} className="text-indigo-600 text-[10px] font-bold hover:underline mt-1">
+                                    Add Policy
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -637,6 +720,16 @@ const ClientProfile: React.FC<ClientProfileProps> = ({
         client={client}
         payers={payers}
         onSave={onUpdateClient}
+      />
+      
+      <CustomConfirm 
+          isOpen={confirmConfig !== null} 
+          message={confirmConfig?.message || ''} 
+          onConfirm={() => {
+              if (confirmConfig) confirmConfig.onConfirm();
+              setConfirmConfig(null);
+          }} 
+          onCancel={() => setConfirmConfig(null)} 
       />
     </div>
   );

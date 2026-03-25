@@ -1,8 +1,26 @@
 
 import React, { useState, useEffect } from 'react';
 import { Session, Staff, Unavailability } from '../types';
-import { Clock, Coffee, AlertOctagon, Trash2, Copy, MousePointer2 } from 'lucide-react';
+import { Clock, Coffee, AlertOctagon, Trash2, Copy, MousePointer2, AlertTriangle } from 'lucide-react';
 import { toWallTime, SYSTEM_TIMEZONE } from '../services/dateUtils';
+
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex space-x-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={onConfirm} className="flex-1 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 interface TeamDayViewProps {
   currentDate: Date;
@@ -31,6 +49,9 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
 }) => {
   const [now, setNow] = useState(new Date());
   const [hoveredSlot, setHoveredSlot] = useState<{staffId: string, top: number} | null>(null);
+  const [confirmConfig, setConfirmConfig] = useState<{ message: string, onConfirm: () => void } | null>(null);
+
+  const showConfirm = (msg: string, onConfirm: () => void) => setConfirmConfig({ message: msg, onConfirm });
 
   // Update "Now" line every minute
   useEffect(() => {
@@ -178,7 +199,9 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
                                         key={block.id}
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            if(onDeleteUnavailability && confirm('Remove this block?')) onDeleteUnavailability(block.id);
+                                            if(onDeleteUnavailability) {
+                                                showConfirm('Remove this block?', () => onDeleteUnavailability(block.id));
+                                            }
                                         }}
                                         className="absolute left-1 right-1 bg-stone-100 border border-stone-200 z-10 flex items-center justify-center text-stone-400 opacity-80 cursor-pointer hover:bg-red-50 hover:text-red-400 hover:border-red-200 transition-colors group/block"
                                         style={{ ...getStyle(block.startTime, duration), backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 5px, #e7e5e4 5px, #e7e5e4 10px)' }}
@@ -217,6 +240,7 @@ const TeamDayView: React.FC<TeamDayViewProps> = ({
                                                 </button>
                                             )}
                                         </div>
+                                        <div className="text-[10px] opacity-90 truncate">{staff.name}</div>
                                         <div className="flex items-center opacity-80 text-[10px] truncate">
                                             <Clock size={10} className="mr-1 flex-shrink-0" />
                                             {wallTime.displayTime}

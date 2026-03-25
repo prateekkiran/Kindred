@@ -28,7 +28,7 @@ import { calculateSessionRevenue } from './services/billingService';
 import { initSessionMonitor, CURRENT_USER, logAuditAction } from './services/securityService'; 
 import { Lock, RefreshCw } from 'lucide-react';
 import { getServiceDate, SYSTEM_TIMEZONE } from './services/dateUtils'; 
-import { fetchRefData } from './services/dataService'; 
+import { fetchRefData, saveAuthorization, deleteAuthorization, saveClient, markNotificationAsRead, markAllNotificationsAsRead, clearAllNotifications, createNotification } from './services/dataService'; 
 
 // Keep Mock Imports for Fallback constants (like Arrays/Enums) if needed
 import { 
@@ -102,6 +102,32 @@ const App: React.FC = () => {
           setNotifications(data.notifications);
           setIsCloudConnected(!!data.isConnected);
           setIsLoading(false);
+
+          // Check for expiring authorizations
+          const expiringAuths = data.authorizations.filter(auth => {
+              const utilization = auth.totalHours > 0 ? auth.usedHours / auth.totalHours : 0;
+              const daysLeft = Math.ceil((new Date(auth.endDate).getTime() - Date.now()) / (1000 * 3600 * 24));
+              return utilization > 0.85 || daysLeft < 45 || auth.status === 'WARNING';
+          });
+
+          if (expiringAuths.length > 0) {
+              const hasRecentNotification = data.notifications.some(n => 
+                  n.title === 'Authorizations Expiring' && 
+                  (new Date().getTime() - new Date(n.timestamp).getTime()) < 24 * 60 * 60 * 1000 // Within 24 hours
+              );
+
+              if (!hasRecentNotification) {
+                  createNotification({
+                      title: 'Authorizations Expiring',
+                      message: `${expiringAuths.length} authorization(s) are near expiration or high utilization.`,
+                      type: 'WARNING',
+                      category: 'BILLING',
+                      actionLabel: 'View Compliance'
+                  }).then(newNotif => {
+                      if (newNotif) setNotifications(prev => [newNotif, ...prev]);
+                  });
+              }
+          }
       };
       load();
   }, []);
@@ -151,9 +177,14 @@ const App: React.FC = () => {
 
   const tasks = generateTasks();
 
-  const handleNotificationClick = (notification: Notification) => {
+  const handleNotificationClick = async (notification: Notification) => {
     setNotifications(prev => prev.map(n => n.id === notification.id ? { ...n, isRead: true } : n));
     setIsNotificationPanelOpen(false);
+    
+    if (!notification.isRead) {
+      await markNotificationAsRead(notification.id);
+    }
+
     switch (notification.category) {
         case 'BILLING':
             if (notification.title.toLowerCase().includes('auth')) {
@@ -171,6 +202,16 @@ const App: React.FC = () => {
         default:
             setCurrentTab('dashboard');
     }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+    await markAllNotificationsAsRead();
+  };
+
+  const handleClearAllNotifications = async () => {
+    setNotifications([]);
+    await clearAllNotifications();
   };
 
   const handleStartSession = (sessionId: string) => {
@@ -249,6 +290,19 @@ const App: React.FC = () => {
         }
     );
 
+    // Create Notification
+    createNotification({
+      title: 'Session Completed',
+      message: `Session for ${session.clientName} has been completed and is ready for billing.`,
+      type: 'SUCCESS',
+      category: 'BILLING',
+      actionLabel: 'View Claim'
+    }).then(newNotif => {
+      if (newNotif) {
+        setNotifications(prev => [newNotif, ...prev]);
+      }
+    });
+
     setActiveSessionId(null);
     setCurrentTab('billing'); 
   };
@@ -266,8 +320,26 @@ const App: React.FC = () => {
   const handleAddSessionSave = (sessionData: Session | Session[]) => {
       if (Array.isArray(sessionData)) {
           setSessions(prev => [...prev, ...sessionData]);
+          createNotification({
+            title: 'Sessions Scheduled',
+            message: `${sessionData.length} new sessions have been scheduled.`,
+            type: 'INFO',
+            category: 'SCHEDULING',
+            actionLabel: 'View Schedule'
+          }).then(newNotif => {
+            if (newNotif) setNotifications(prev => [newNotif, ...prev]);
+          });
       } else {
           setSessions(prev => [...prev, sessionData]);
+          createNotification({
+            title: 'Session Scheduled',
+            message: `A new session for ${sessionData.clientName} has been scheduled.`,
+            type: 'INFO',
+            category: 'SCHEDULING',
+            actionLabel: 'View Schedule'
+          }).then(newNotif => {
+            if (newNotif) setNotifications(prev => [newNotif, ...prev]);
+          });
       }
       setIsAddSessionOpen(false);
       setAddSessionPrefill(null);
@@ -343,7 +415,22 @@ const App: React.FC = () => {
                 onBack={() => { setSelectedClientId(null); setViewMode('LIST'); }} 
                 onEditProgram={() => setViewMode('PROGRAM')}
                 onScheduleSession={() => { setAddSessionPrefill({clientId: client.id}); setIsAddSessionOpen(true); }}
-                onUpdateClient={(c) => setClients(prev => prev.map(cl => cl.id === c.id ? c : cl))}
+                onUpdateClient={async (c) => {
+                    setClients(prev => prev.map(cl => cl.id === c.id ? c : cl));
+                    await saveClient(c);
+                }}
+                onUpdateAuth={async (auth) => {
+                    setAuthorizations(prev => {
+                        const exists = prev.some(a => a.id === auth.id);
+                        if (exists) return prev.map(a => a.id === auth.id ? auth : a);
+                        return [...prev, auth];
+                    });
+                    await saveAuthorization(auth);
+                }}
+                onDeleteAuth={async (id) => {
+                    setAuthorizations(prev => prev.filter(a => a.id !== id));
+                    await deleteAuthorization(id);
+                }}
              />;
           }
        }
@@ -388,6 +475,7 @@ const App: React.FC = () => {
       case 'clients':
         return <Clients 
             onSelectClient={(id) => { setSelectedClientId(id); setViewMode('PROFILE'); }} 
+            onAddClient={() => setIsNewClientOpen(true)}
             clients={clients}
             setClients={setClients}
         />;
@@ -428,6 +516,11 @@ const App: React.FC = () => {
             clients={clients}
             payers={payers}
             isPrivacyMode={isPrivacyMode}
+            onNotificationCreate={(notif) => {
+              createNotification(notif).then(n => {
+                if (n) setNotifications(prev => [n, ...prev]);
+              });
+            }}
         />;
       case 'insights':
         return <Insights sessions={sessions} clients={clients} staff={staff} />;
@@ -449,7 +542,7 @@ const App: React.FC = () => {
       case 'rates':
         return <FeeSchedule settings={settings} setSettings={setSettings} />;
       case 'settings':
-        return <Settings settings={settings} setSettings={setSettings} />;
+        return <Settings settings={settings} setSettings={setSettings} isCloudConnected={isCloudConnected} />;
       
       default:
         return <Dashboard sessions={sessions} claims={claims} tasks={tasks} onStartSession={handleStartSession} isCloudConnected={isCloudConnected} />;
@@ -474,7 +567,14 @@ const App: React.FC = () => {
         </div>
       </div>
 
-      <NotificationPanel isOpen={isNotificationPanelOpen} onClose={() => setIsNotificationPanelOpen(false)} notifications={notifications} onNotificationClick={handleNotificationClick} />
+      <NotificationPanel 
+        isOpen={isNotificationPanelOpen} 
+        onClose={() => setIsNotificationPanelOpen(false)} 
+        notifications={notifications} 
+        onNotificationClick={handleNotificationClick} 
+        onMarkAllAsRead={handleMarkAllAsRead}
+        onClearAll={handleClearAllNotifications}
+      />
       
       <CommandPalette 
          isOpen={isCommandPaletteOpen}
@@ -504,7 +604,12 @@ const App: React.FC = () => {
       <NewClientWizard 
         isOpen={isNewClientOpen} 
         onClose={() => setIsNewClientOpen(false)} 
-        onSave={(c, a) => { setClients(prev => [...prev, c]); setAuthorizations(prev => [...prev, a]); }} 
+        onSave={async (c, a) => { 
+            setClients(prev => [...prev, c]); 
+            setAuthorizations(prev => [...prev, a]); 
+            await saveClient(c);
+            await saveAuthorization(a);
+        }} 
         offices={offices} 
         payers={payers}
         onPayerCreate={(newPayer) => setPayers(prev => [...prev, newPayer])}
@@ -519,7 +624,7 @@ const App: React.FC = () => {
                 handleUpdateSession({ ...sessionToReview, signedByBCBA: true }); 
                 setSessionToReview(null); 
             }}
-            onRequestChanges={() => { setSessionToReview(null); alert("Feedback sent."); }}
+            onRequestChanges={() => { setSessionToReview(null); console.log("Feedback sent."); }}
           />
       )}
     </div>

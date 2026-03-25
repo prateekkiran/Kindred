@@ -14,10 +14,16 @@ interface EditClientModalProps {
 }
 
 const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, client, payers, offices = [], onSave }) => {
-  const [formData, setFormData] = useState<Client>(client);
+  const [formData, setFormData] = useState<Client>({
+    ...client,
+    policies: client.policies || []
+  });
 
   useEffect(() => {
-    setFormData(client);
+    setFormData({
+      ...client,
+      policies: client.policies || []
+    });
   }, [client, isOpen]);
 
   if (!isOpen) return null;
@@ -43,9 +49,8 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
   };
 
   const handleUpdatePolicy = (id: string, field: keyof InsurancePolicy, value: any) => {
-      setFormData(prev => ({
-          ...prev,
-          policies: prev.policies.map(p => {
+      setFormData(prev => {
+          const updatedPolicies = prev.policies.map(p => {
               if (p.id === id) {
                   const updates: Partial<InsurancePolicy> = { [field]: value };
                   if (field === 'payerId') {
@@ -55,15 +60,36 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
                   return { ...p, ...updates };
               }
               return p;
-          })
-      }));
+          });
+
+          // Auto-update primary payer name and ID
+          const primaryPolicy = updatedPolicies.find(p => p.relationship === 'PRIMARY');
+          const payerName = primaryPolicy ? primaryPolicy.payerName : (updatedPolicies[0]?.payerName || prev.payerName);
+          const payerId = primaryPolicy ? primaryPolicy.payerId : (updatedPolicies[0]?.payerId || prev.payerId);
+
+          return { 
+              ...prev, 
+              policies: updatedPolicies,
+              payerName: payerName,
+              payerId: payerId
+          };
+      });
   };
 
   const handleRemovePolicy = (id: string) => {
-      setFormData(prev => ({
-          ...prev,
-          policies: prev.policies.filter(p => p.id !== id)
-      }));
+      setFormData(prev => {
+          const updatedPolicies = prev.policies?.filter(p => p.id !== id) || [];
+          const primaryPolicy = updatedPolicies.find(p => p.relationship === 'PRIMARY');
+          const payerName = primaryPolicy ? primaryPolicy.payerName : (updatedPolicies[0]?.payerName || prev.payerName);
+          const payerId = primaryPolicy ? primaryPolicy.payerId : (updatedPolicies[0]?.payerId || prev.payerId);
+          
+          return {
+              ...prev,
+              policies: updatedPolicies,
+              payerName: payerName,
+              payerId: payerId
+          };
+      });
   };
 
   // Office Logic
@@ -121,6 +147,13 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
                     <div>
                         <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Intake Date</label>
                         <input type="date" value={formData.intakeDate || ''} onChange={e => handleChange('intakeDate', e.target.value)} className="w-full p-3 bg-white border border-stone-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" />
+                    </div>
+                    <div className="col-span-2">
+                        <label className="block text-xs font-bold text-stone-500 uppercase mb-2">Primary Payer (Auto-derived)</label>
+                        <div className="flex items-center p-3 bg-stone-50 border border-stone-200 rounded-xl text-stone-600 shadow-sm">
+                            <Shield size={16} className="mr-2 text-emerald-500" />
+                            <span className="font-bold">{formData.payerName || 'No Primary Policy Set'}</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -186,6 +219,71 @@ const EditClientModal: React.FC<EditClientModalProps> = ({ isOpen, onClose, clie
                             />
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <div className="space-y-4">
+                <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wide flex items-center">
+                    <Shield size={14} className="mr-1.5"/> Insurance & Policies
+                </h4>
+                
+                <div className="space-y-3">
+                    {formData.policies?.map((policy) => (
+                        <div key={policy.id} className="bg-white p-4 rounded-xl border border-stone-200 relative group">
+                            <button 
+                                onClick={() => handleRemovePolicy(policy.id)}
+                                className="absolute top-2 right-2 text-stone-300 hover:text-red-500 transition-colors p-1"
+                                title="Remove Policy"
+                            >
+                                <Trash2 size={16} />
+                            </button>
+                            
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="col-span-2">
+                                    <label className="block text-xs font-bold text-stone-500 uppercase mb-1">Payer</label>
+                                    <select 
+                                        value={policy.payerId}
+                                        onChange={(e) => handleUpdatePolicy(policy.id, 'payerId', e.target.value)}
+                                        className="w-full p-2 bg-stone-50 border border-stone-200 rounded-lg text-sm font-bold text-stone-700 outline-none focus:border-indigo-500"
+                                    >
+                                        <option value="">Select Payer...</option>
+                                        {payers.map(p => (
+                                            <option key={p.id} value={p.id}>{p.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-stone-500 uppercase mb-1">Member ID</label>
+                                    <input 
+                                        type="text" 
+                                        value={policy.memberId}
+                                        onChange={(e) => handleUpdatePolicy(policy.id, 'memberId', e.target.value)}
+                                        className="w-full p-2 bg-stone-50 border border-stone-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+                                        placeholder="Member ID"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-stone-500 uppercase mb-1">Relationship</label>
+                                    <select 
+                                        value={policy.relationship}
+                                        onChange={(e) => handleUpdatePolicy(policy.id, 'relationship', e.target.value)}
+                                        className="w-full p-2 bg-stone-50 border border-stone-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+                                    >
+                                        <option value="PRIMARY">Primary</option>
+                                        <option value="SECONDARY">Secondary</option>
+                                        <option value="TERTIARY">Tertiary</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                    
+                    <button 
+                        onClick={handleAddPolicy}
+                        className="w-full py-3 border-2 border-dashed border-stone-200 rounded-xl text-stone-400 font-bold text-sm hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all flex items-center justify-center"
+                    >
+                        <Plus size={16} className="mr-2" /> Add Insurance Policy
+                    </button>
                 </div>
             </div>
 

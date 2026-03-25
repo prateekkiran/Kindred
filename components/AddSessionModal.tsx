@@ -5,6 +5,24 @@ import { Client, Session, Authorization, Staff, Unavailability, Payer, Program, 
 import { toUTC, generateRecurringSessions, toWallTime, SYSTEM_TIMEZONE } from '../services/dateUtils';
 import { logAuditAction } from '../services/securityService';
 
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex space-x-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={onConfirm} className="flex-1 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 interface AddSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -61,6 +79,10 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   onUpdateStaff
 }) => {
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
+  const [confirmConfig, setConfirmConfig] = useState<{ message: string, onConfirm: () => void } | null>(null);
+
+  const showConfirm = (msg: string, onConfirm: () => void) => setConfirmConfig({ message: msg, onConfirm });
+
   const [conflictMode, setConflictMode] = useState(false);
   
   const [potentialSessions, setPotentialSessions] = useState<Session[]>([]);
@@ -900,7 +922,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                     {currentStep === 1 ? (
                         <div className="flex gap-3">
                             {initialData && onDelete && (
-                                <button onClick={() => { if(confirm('Delete?')) { onDelete(initialData.id, editScope); onClose(); } }} className="p-3 text-red-500 hover:bg-red-50 rounded-xl border-2 border-transparent hover:border-red-100 transition-colors"><Trash2 size={20}/></button>
+                                <button onClick={() => { 
+                                    showConfirm('Delete?', () => {
+                                        onDelete(initialData.id, editScope); 
+                                        onClose();
+                                    });
+                                }} className="p-3 text-red-500 hover:bg-red-50 rounded-xl border-2 border-transparent hover:border-red-100 transition-colors"><Trash2 size={20}/></button>
                             )}
                             <button onClick={onClose} className="px-6 py-3 text-stone-500 font-bold hover:text-stone-800 transition-colors">Cancel</button>
                         </div>
@@ -929,6 +956,16 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
             )}
         </div>
       </div>
+      
+      <CustomConfirm 
+          isOpen={confirmConfig !== null} 
+          message={confirmConfig?.message || ''} 
+          onConfirm={() => {
+              if (confirmConfig) confirmConfig.onConfirm();
+              setConfirmConfig(null);
+          }} 
+          onCancel={() => setConfirmConfig(null)} 
+      />
     </div>
   );
 };

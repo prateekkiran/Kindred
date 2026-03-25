@@ -1,15 +1,34 @@
 
 import React, { useState } from 'react';
-import { Save, RefreshCw, Trash2, Database, ShieldAlert, Clock, Lock, EyeOff, FileText, Activity, Palette, Moon, Sun } from 'lucide-react';
+import { Save, RefreshCw, Trash2, Database, ShieldAlert, Clock, Lock, EyeOff, FileText, Activity, Palette, Moon, Sun, Cloud, AlertCircle, AlertTriangle } from 'lucide-react';
 import { getAuditLogs, CURRENT_USER } from '../services/securityService';
 import { SystemSettings } from '../types';
+
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex gap-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={() => { onConfirm(); onCancel(); }} className="flex-1 py-2 bg-rose-600 text-white rounded-xl font-bold hover:bg-rose-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 interface SettingsProps {
     settings: SystemSettings;
     setSettings: React.Dispatch<React.SetStateAction<SystemSettings>>;
+    isCloudConnected: boolean;
 }
 
-const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
+const Settings: React.FC<SettingsProps> = ({ settings, setSettings, isCloudConnected }) => {
   const [activeTab, setActiveTab] = useState<'GENERAL' | 'AUDIT'>('GENERAL');
   
   // Local state for immediate feedback, though parent state is source of truth
@@ -22,7 +41,16 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
   const [autoLockTimeout, setAutoLockTimeout] = useState(15);
   const [auditLogRetention, setAuditLogRetention] = useState('7_YEARS');
 
-  const auditLogs = getAuditLogs();
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [confirmConfig, setConfirmConfig] = useState<{ isOpen: boolean, message: string, onConfirm: () => void } | null>(null);
+
+  const showConfirm = (message: string, onConfirm: () => void) => {
+      setConfirmConfig({ isOpen: true, message, onConfirm });
+  };
+
+  React.useEffect(() => {
+      getAuditLogs().then(logs => setAuditLogs(logs || []));
+  }, []);
 
   const handleSave = () => {
     setIsSaving(true);
@@ -45,10 +73,10 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
   };
 
   const handleClearData = () => {
-      if (confirm("Are you sure? This will wipe all local data and reset to mock defaults on next reload.")) {
+      showConfirm("Are you sure? This will wipe all local data and reset to mock defaults on next reload.", () => {
           localStorage.clear();
           window.location.reload();
-      }
+      });
   };
 
   return (
@@ -183,6 +211,60 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
                           <div className="w-4 h-4 rounded bg-amber-500"></div>
                       </div>
                   </button>
+              </div>
+          </div>
+
+          {/* Cloud Connection Settings */}
+          <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
+              <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-lg font-bold text-stone-800 flex items-center">
+                      <Cloud size={20} className="mr-2 text-blue-500" /> Cloud Sync & Database
+                  </h3>
+                  <div className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase border-2 border-stone-800 shadow-sm ${
+                      isCloudConnected ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                  }`}>
+                      {isCloudConnected ? 'Connected' : 'Local Mode'}
+                  </div>
+              </div>
+              
+              <div className="space-y-4">
+                  <div className="p-4 bg-stone-50 rounded-xl border border-stone-100">
+                      <div className="flex justify-between items-start">
+                          <div>
+                              <p className="text-sm font-bold text-stone-800">Supabase Integration</p>
+                              <p className="text-xs text-stone-500 mt-1">
+                                  {isCloudConnected 
+                                    ? "Your practice data is being synced to your secure Supabase cloud instance." 
+                                    : "You are currently using local mock data. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable cloud sync."}
+                              </p>
+                          </div>
+                          <button 
+                            onClick={() => window.location.reload()}
+                            className="p-2 bg-white border border-stone-200 rounded-lg hover:bg-stone-100 transition-colors text-stone-600 shadow-sm"
+                            title="Retry Connection"
+                          >
+                              <RefreshCw size={16} />
+                          </button>
+                      </div>
+                  </div>
+
+                  {!isCloudConnected && (
+                      <div className="p-4 bg-amber-50 rounded-xl border border-amber-100 flex items-start">
+                          <AlertCircle size={18} className="text-amber-600 mt-0.5 mr-3 flex-shrink-0" />
+                          <div>
+                              <h4 className="text-sm font-bold text-amber-900">Connection Troubleshooting</h4>
+                              <p className="text-xs text-amber-700 mt-1 leading-relaxed">
+                                  If you've set your environment variables but still see "Local Mode", ensure:
+                                  <ul className="list-disc ml-4 mt-1 space-y-1">
+                                      <li>Your Supabase project is active (not paused).</li>
+                                      <li>The URL starts with <code className="bg-amber-100 px-1 rounded">https://</code>.</li>
+                                      <li>No adblockers are interfering with the request.</li>
+                                      <li>You've restarted the dev server after changing variables.</li>
+                                  </ul>
+                              </p>
+                          </div>
+                      </div>
+                  )}
               </div>
           </div>
 
@@ -384,6 +466,13 @@ const Settings: React.FC<SettingsProps> = ({ settings, setSettings }) => {
               </div>
           </div>
       )}
+      
+      <CustomConfirm 
+          isOpen={confirmConfig !== null} 
+          message={confirmConfig?.message || ''} 
+          onConfirm={() => confirmConfig?.onConfirm()} 
+          onCancel={() => setConfirmConfig(null)} 
+      />
     </div>
   );
 };

@@ -15,6 +15,22 @@ import { ThumbsUp, ThumbsDown, HelpCircle, ToggleRight, ToggleLeft, Activity, Za
 import { generateSessionNote } from '../services/geminiService';
 import { SoundService } from '../services/soundService'; 
 import { logAuditAction } from '../services/securityService';
+import { AlertTriangle } from 'lucide-react';
+
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
 
 interface ClinicalFlowProps {
   sessionData: Session | null;
@@ -51,6 +67,9 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
 
   // Live Assistant State
   const [isLiveAssistantActive, setIsLiveAssistantActive] = useState(false);
+
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+  const showAlert = (msg: string) => setAlertMessage(msg);
 
   // UX: Reinforcement & Momentum
   const [tokenCount, setTokenCount] = useState(0);
@@ -318,7 +337,7 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
   const handleTrial = (response: TrialResponse, observer: 'PRIMARY' | 'RELIABILITY' = 'PRIMARY', targetIdOverride?: string) => {
     if (isAssentWithdrawn) {
         SoundService.playError(); // Indicate blocked
-        alert("Assent Withdrawn: Please re-establish consent before logging data.");
+        showAlert("Assent Withdrawn: Please re-establish consent before logging data.");
         return;
     }
 
@@ -1109,6 +1128,12 @@ const ClinicalFlow: React.FC<ClinicalFlowProps> = ({ sessionData, allSessions, o
             onClose={() => setIsLiveAssistantActive(false)}
           />
       )}
+
+      <CustomAlert 
+          isOpen={alertMessage !== null} 
+          message={alertMessage || ''} 
+          onClose={() => setAlertMessage(null)} 
+      />
     </div>
   );
 };

@@ -5,10 +5,43 @@ import {
   ArrowLeft, Plus, ChevronDown, ChevronRight, Trash2, 
   CheckCircle2, BookOpen, Layout, 
   Settings, Clock, Hash, Timer, Activity, Sparkles, Search,
-  Eye, HelpCircle, Copy, FileText, ListChecks, Wand2, Image as ImageIcon
+  Eye, HelpCircle, Copy, FileText, ListChecks, Wand2, Image as ImageIcon, AlertTriangle
 } from 'lucide-react';
 import { generateClinicalTargets, generateStimulusImage } from '../services/geminiService';
 import RichTextEditor from '../components/RichTextEditor';
+
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
+
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex gap-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={() => { onConfirm(); onCancel(); }} className="flex-1 py-2 bg-rose-600 text-white rounded-xl font-bold hover:bg-rose-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 interface ProgramBuilderProps {
   clientId: string;
@@ -77,6 +110,12 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
 
   // Search
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+  const [confirmConfig, setConfirmConfig] = useState<{ message: string, onConfirm: () => void } | null>(null);
+
+  const showAlert = (msg: string) => setAlertMessage(msg);
+  const showConfirm = (msg: string, onConfirm: () => void) => setConfirmConfig({ message: msg, onConfirm });
 
   // Helpers
   const activeProgram = clientPrograms.find(p => p.id === expandedProgramId);
@@ -174,7 +213,7 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
 
   const handleDeleteTarget = () => {
       if (!expandedProgramId || !selectedTargetId) return;
-      if (confirm('Delete this target? Data cannot be recovered.')) {
+      showConfirm('Delete this target? Data cannot be recovered.', () => {
           setPrograms(prev => prev.map(p => {
               if (p.id === expandedProgramId) {
                   return { ...p, targets: p.targets.filter(t => t.id !== selectedTargetId) };
@@ -182,7 +221,7 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
               return p;
           }));
           setSelectedTargetId(null);
-      }
+      });
   };
 
   const handleAIGenerateTargets = async () => {
@@ -371,7 +410,7 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
                                                 if (expandedProgramId) {
                                                     handleAddTarget(expandedProgramId, template);
                                                 } else {
-                                                    alert("Please select or create a program first.");
+                                                    showAlert("Please select or create a program first.");
                                                     setActiveView('PLAN');
                                                 }
                                             }}
@@ -701,6 +740,18 @@ const ProgramBuilder: React.FC<ProgramBuilderProps> = ({ clientId, onBack, progr
               </div>
           )}
       </div>
+      
+      <CustomAlert 
+          isOpen={alertMessage !== null} 
+          message={alertMessage || ''} 
+          onClose={() => setAlertMessage(null)} 
+      />
+      <CustomConfirm 
+          isOpen={confirmConfig !== null} 
+          message={confirmConfig?.message || ''} 
+          onConfirm={() => confirmConfig?.onConfirm()} 
+          onCancel={() => setConfirmConfig(null)} 
+      />
     </div>
   );
 };

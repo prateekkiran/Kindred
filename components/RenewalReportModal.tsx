@@ -18,7 +18,7 @@ const RenewalReportModal: React.FC<RenewalReportModalProps> = ({ isOpen, onClose
 
   // Filter for auths that are close to expiring or exhausted
   const expiringAuths = authorizations.filter(auth => {
-      const utilization = auth.usedHours / auth.totalHours;
+      const utilization = auth.totalHours > 0 ? auth.usedHours / auth.totalHours : 0;
       const daysLeft = Math.ceil((new Date(auth.endDate).getTime() - Date.now()) / (1000 * 3600 * 24));
       return utilization > 0.85 || daysLeft < 45 || auth.status === 'WARNING';
   });
@@ -40,7 +40,7 @@ const RenewalReportModal: React.FC<RenewalReportModalProps> = ({ isOpen, onClose
           content += "No critical authorizations pending renewal.\n";
       } else {
           expiringAuths.forEach((auth, index) => {
-              const percent = Math.round((auth.usedHours / auth.totalHours) * 100);
+              const percent = auth.totalHours > 0 ? Math.round((auth.usedHours / auth.totalHours) * 100) : 0;
               const daysLeft = Math.ceil((new Date(auth.endDate).getTime() - Date.now()) / (1000 * 3600 * 24));
               
               content += `${index + 1}. CLIENT: ${auth.clientName.toUpperCase()}\n`;
@@ -91,7 +91,7 @@ const RenewalReportModal: React.FC<RenewalReportModalProps> = ({ isOpen, onClose
                 </div>
             ) : (
                 expiringAuths.map(auth => {
-                    const percent = Math.round((auth.usedHours / auth.totalHours) * 100);
+                    const percent = auth.totalHours > 0 ? Math.round((auth.usedHours / auth.totalHours) * 100) : 0;
                     const isGenerated = !!justifications[auth.id];
                     const isThinking = processingId === auth.id;
 

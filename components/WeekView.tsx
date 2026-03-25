@@ -9,7 +9,7 @@ interface WeekViewProps {
   sessions: Session[];
   unavailability?: Unavailability[];
   staffList: Staff[];
-  selectedStaffId: string;
+  selectedStaffId?: string;
   onSessionClick: (session: Session) => void;
   onEmptySlotClick?: (date: Date, time: string, staffId: string) => void;
   onCopy?: (session: Session) => void;
@@ -160,6 +160,12 @@ const WeekView: React.FC<WeekViewProps> = ({
 
   return (
     <div className={`bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col h-[700px] transition-all duration-300 ${clipboardSession ? 'ring-4 ring-indigo-100 ring-offset-2' : ''}`}>
+        <div className="bg-stone-50 border-b border-stone-200 p-3 flex justify-between items-center">
+            <div className="font-bold text-stone-800 flex items-center">
+                <img src={staff.avatarUrl} alt={staff.name} className="w-6 h-6 rounded-full mr-2" />
+                {staff.name} <span className="ml-2 text-xs font-normal text-stone-500 bg-stone-200 px-2 py-0.5 rounded-full">{staff.role}</span>
+            </div>
+        </div>
         <div className="flex border-b border-stone-100 bg-stone-50">
             <div className="w-16 border-r border-stone-100 p-4 text-xs font-bold text-stone-400">{timezone === SYSTEM_TIMEZONE ? 'LOCAL' : 'ZONE'}</div>
             {weekDates.map(date => (
@@ -281,6 +287,7 @@ const WeekView: React.FC<WeekViewProps> = ({
                                                     </button>
                                                 )}
                                             </div>
+                                            <div className="text-[10px] opacity-90 truncate">{staff.name}</div>
                                             <div className="flex items-center opacity-80 text-[10px]">
                                                 <Clock size={10} className="mr-1" />
                                                 {wallTime.displayTime}

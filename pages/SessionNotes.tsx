@@ -1,10 +1,28 @@
 
 import React, { useState, useMemo } from 'react';
 import { Session, SessionStatus } from '../types';
-import { BookOpen, Search, CheckCircle2, AlertOctagon, Calendar, User, Clock, FileText, ChevronRight, PenTool, CheckSquare, Square, MoreHorizontal, ShieldCheck, FileDown, Lock, Printer } from 'lucide-react';
+import { BookOpen, Search, CheckCircle2, AlertOctagon, Calendar, User, Clock, FileText, ChevronRight, PenTool, CheckSquare, Square, MoreHorizontal, ShieldCheck, FileDown, Lock, Printer, AlertTriangle } from 'lucide-react';
 import SessionNoteBuilder from '../components/SessionNoteBuilder';
 import { generateSessionNote } from '../services/geminiService';
 import { marked } from 'marked';
+
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex gap-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={() => { onConfirm(); onCancel(); }} className="flex-1 py-2 bg-rose-600 text-white rounded-xl font-bold hover:bg-rose-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 interface SessionNotesProps {
   sessions: Session[];
@@ -16,6 +34,11 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession }
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'DRAFT' | 'SIGNED'>('ALL');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [confirmConfig, setConfirmConfig] = useState<{ isOpen: boolean, message: string, onConfirm: () => void } | null>(null);
+
+  const showConfirm = (message: string, onConfirm: () => void) => {
+      setConfirmConfig({ isOpen: true, message, onConfirm });
+  };
   
   // Bulk Action State
   const [selectedForBulk, setSelectedForBulk] = useState<Set<string>>(new Set());
@@ -99,7 +122,7 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession }
       const count = selectedForBulk.size;
       if (count === 0) return;
 
-      if (confirm(`Approve and sign ${count} selected notes as Supervisor?`)) {
+      showConfirm(`Approve and sign ${count} selected notes as Supervisor?`, () => {
           // Iterate and update.
           // In a real architecture, we would dispatch a single bulk_update API call here.
           const updatesToProcess: Session[] = [];
@@ -115,7 +138,7 @@ const SessionNotes: React.FC<SessionNotesProps> = ({ sessions, onUpdateSession }
           
           // Clear selection after action
           setSelectedForBulk(new Set());
-      }
+      });
   };
 
   const handleExportPDF = async () => {

@@ -6,17 +6,19 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "lint": "tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
-    "lucide-react": "^0.559.0",
     "@google/genai": "^1.32.0",
-    "recharts": "^3.5.1",
+    "@supabase/supabase-js": "^2.93.3",
+    "lucide-react": "^0.559.0",
+    "luxon": "^3.4.4",
+    "marked": "^15.0.6",
+    "motion": "^12.34.3",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
-    "marked": "^15.0.6",
-    "luxon": "^3.4.4",
-    "@supabase/supabase-js": "^2.93.3"
+    "recharts": "^3.5.1"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

@@ -11,6 +11,71 @@ import AvailabilityModal from '../components/AvailabilityModal';
 import TeamDayView from '../components/TeamDayView';
 import { SYSTEM_TIMEZONE, toWallTime } from '../services/dateUtils';
 
+import { autoScheduleWaitlist } from '../services/geminiService';
+
+// --- Custom Modals ---
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
+
+const CustomConfirm = ({ isOpen, message, onConfirm, onCancel }: { isOpen: boolean, message: string, onConfirm: () => void, onCancel: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <div className="flex space-x-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={onConfirm} className="flex-1 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">Confirm</button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const CustomPrompt = ({ isOpen, message, defaultValue, onSubmit, onCancel }: { isOpen: boolean, message: string, defaultValue: string, onSubmit: (val: string) => void, onCancel: () => void }) => {
+    const [val, setVal] = useState(defaultValue);
+    
+    // Reset value when modal opens
+    useEffect(() => {
+        if (isOpen) setVal(defaultValue);
+    }, [isOpen, defaultValue]);
+
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <p className="text-stone-800 font-medium mb-4 whitespace-pre-wrap">{message}</p>
+                <input 
+                    type="text" 
+                    value={val} 
+                    onChange={e => setVal(e.target.value)} 
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl mb-6 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    autoFocus
+                />
+                <div className="flex space-x-3">
+                    <button onClick={onCancel} className="flex-1 py-2 bg-stone-100 text-stone-700 rounded-xl font-bold hover:bg-stone-200">Cancel</button>
+                    <button onClick={() => onSubmit(val)} className="flex-1 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">Submit</button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 interface ScheduleProps {
   sessions: Session[];
   setSessions: React.Dispatch<React.SetStateAction<Session[]>>;
@@ -65,6 +130,10 @@ const Schedule: React.FC<ScheduleProps> = ({
   const [showWaitlist, setShowWaitlist] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [promotedWaitlistId, setPromotedWaitlistId] = useState<string | null>(null);
+  
+  // Bulk Actions State
+  const [selectedSessionIds, setSelectedSessionIds] = useState<Set<string>>(new Set());
+  const [isBulkReassignOpen, setIsBulkReassignOpen] = useState(false);
   
   // Clipboard State for Copy/Paste
   const [clipboard, setClipboard] = useState<Session | null>(null);
@@ -153,20 +222,22 @@ const Schedule: React.FC<ScheduleProps> = ({
   };
 
   const initCancelSession = (session: Session) => {
-    const reason = prompt("Enter cancellation reason code (CLIENT_SICK, PROVIDER_SICK, WEATHER, OTHER):", "CLIENT_SICK");
-    if (reason) {
-        const typedReason = Object.values(CancellationReason).includes(reason as CancellationReason) 
-            ? reason as CancellationReason 
-            : CancellationReason.OTHER;
+    showPrompt("Enter cancellation reason code (CLIENT_SICK, PROVIDER_SICK, WEATHER, OTHER):", "CLIENT_SICK", (reason) => {
+        if (reason) {
+            const typedReason = Object.values(CancellationReason).includes(reason as CancellationReason) 
+                ? reason as CancellationReason 
+                : CancellationReason.OTHER;
 
-        const updatedSession = { ...session, cancellationReason: typedReason };
-        if (typedReason === CancellationReason.PROVIDER_SICK || typedReason === CancellationReason.PROVIDER_EMERGENCY) {
-            setSessionToCancel(updatedSession);
-            setCoverageModalOpen(true);
-        } else {
-             setSessions(prev => prev.map(s => s.id === session.id ? { ...s, status: SessionStatus.CANCELLED, cancellationReason: typedReason } : s));
+            const updatedSession = { ...session, cancellationReason: typedReason };
+            if (typedReason === CancellationReason.PROVIDER_SICK || typedReason === CancellationReason.PROVIDER_EMERGENCY) {
+                setSessionToCancel(updatedSession);
+                setCoverageModalOpen(true);
+            } else {
+                 setSessions(prev => prev.map(s => s.id === session.id ? { ...s, status: SessionStatus.CANCELLED, cancellationReason: typedReason } : s));
+            }
         }
-    }
+        setPromptConfig(null);
+    });
   };
 
   const quickStatusUpdate = (session: Session, reason: CancellationReason) => {
@@ -178,7 +249,7 @@ const Schedule: React.FC<ScheduleProps> = ({
     if (sessionToCancel) {
         const newStaff = staffList.find(s => s.id === staffId);
         if (newStaff) {
-             alert(`Reassigned to ${newStaff.name}`);
+             showAlert(`Reassigned to ${newStaff.name}`);
              setSessions(prev => prev.map(s => s.id === sessionToCancel.id ? { ...s, staffId, status: SessionStatus.SCHEDULED, burnoutRiskScore: 10 } : s));
         }
     }
@@ -187,7 +258,50 @@ const Schedule: React.FC<ScheduleProps> = ({
   };
 
   const handleOptimizationApply = (optimized: Session[]) => {
-      alert("Optimization Applied! Schedule updated to minimize travel.");
+      // Validate optimized sessions
+      let hasConflicts = false;
+      for (let i = 0; i < optimized.length; i++) {
+          const opt = optimized[i];
+          const pStart = new Date(opt.startTime);
+          const pEnd = new Date(pStart.getTime() + opt.durationMinutes * 60000);
+          
+          // Check against other optimized sessions
+          for (let j = i + 1; j < optimized.length; j++) {
+              const other = optimized[j];
+              if (opt.staffId === other.staffId || opt.clientId === other.clientId) {
+                  const oStart = new Date(other.startTime);
+                  const oEnd = new Date(oStart.getTime() + other.durationMinutes * 60000);
+                  if (pStart < oEnd && pEnd > oStart) {
+                      hasConflicts = true;
+                      break;
+                  }
+              }
+          }
+          if (hasConflicts) break;
+          
+          // Check against non-optimized sessions
+          const hasExternalConflict = sessions.some(existing => {
+              if (existing.status === SessionStatus.CANCELLED) return false;
+              if (optimized.some(o => o.id === existing.id)) return false; // Skip if it's one of the optimized ones
+              if (existing.staffId !== opt.staffId && existing.clientId !== opt.clientId) return false;
+              
+              const eStart = new Date(existing.startTime);
+              const eEnd = new Date(eStart.getTime() + existing.durationMinutes * 60000);
+              return pStart < eEnd && pEnd > eStart;
+          });
+          
+          if (hasExternalConflict) {
+              hasConflicts = true;
+              break;
+          }
+      }
+
+      if (hasConflicts) {
+          showAlert("Optimization failed: The AI suggested a schedule with conflicts. Please try again or adjust manually.");
+          return;
+      }
+
+      showAlert("Optimization Applied! Schedule updated to minimize travel.");
       setSessions(prev => {
           const newMap = new Map(optimized.map(s => [s.id, s]));
           return prev.map(s => newMap.get(s.id) || s);
@@ -235,6 +349,84 @@ const Schedule: React.FC<ScheduleProps> = ({
       setIsAddModalOpen(true);
   };
 
+  const [isAutoScheduling, setIsAutoScheduling] = useState(false);
+  
+  // Custom Modals State
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+  const [confirmConfig, setConfirmConfig] = useState<{ message: string, onConfirm: () => void } | null>(null);
+  const [promptConfig, setPromptConfig] = useState<{ message: string, defaultValue: string, onSubmit: (val: string) => void } | null>(null);
+
+  const showAlert = (msg: string) => setAlertMessage(msg);
+  const showConfirm = (msg: string, onConfirm: () => void) => setConfirmConfig({ message: msg, onConfirm });
+  const showPrompt = (msg: string, defaultValue: string, onSubmit: (val: string) => void) => setPromptConfig({ message: msg, defaultValue, onSubmit });
+
+  const handleAutoScheduleWaitlist = async () => {
+      setIsAutoScheduling(true);
+      const result = await autoScheduleWaitlist(waitlist, staffList, sessions, currentDate);
+      setIsAutoScheduling(false);
+      
+      if (result && result.scheduledSessions && result.scheduledSessions.length > 0) {
+          const validSessions: Session[] = [];
+          const conflicts: any[] = [];
+          
+          result.scheduledSessions.forEach((s: any) => {
+              const pStart = new Date(s.startTime);
+              const pEnd = new Date(pStart.getTime() + s.durationMinutes * 60000);
+              
+              // Check for conflicts with existing sessions
+              const hasConflict = sessions.some(existing => {
+                  if (existing.status === SessionStatus.CANCELLED) return false;
+                  if (existing.staffId !== s.staffId && existing.clientId !== s.clientId) return false;
+                  
+                  const eStart = new Date(existing.startTime);
+                  const eEnd = new Date(eStart.getTime() + existing.durationMinutes * 60000);
+                  return pStart < eEnd && pEnd > eStart;
+              });
+              
+              if (hasConflict) {
+                  conflicts.push(s);
+              } else {
+                  validSessions.push({
+                      id: `auto-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                      clientId: s.clientId,
+                      clientName: s.clientName,
+                      staffId: s.staffId,
+                      startTime: s.startTime,
+                      durationMinutes: s.durationMinutes,
+                      status: SessionStatus.SCHEDULED,
+                      burnoutRiskScore: 10,
+                      travelMinutes: 15,
+                      notes: "Auto-scheduled from waitlist",
+                      targets: [],
+                      behaviorLogs: [],
+                      behaviors: []
+                  });
+              }
+          });
+          
+          if (validSessions.length > 0) {
+              setSessions(prev => [...prev, ...validSessions]);
+              
+              // Remove from waitlist
+              const scheduledWaitlistIds = new Set(result.scheduledSessions.filter((s:any) => !conflicts.includes(s)).map((s: any) => s.waitlistId));
+              if (onWaitlistPromote) {
+                  scheduledWaitlistIds.forEach(id => onWaitlistPromote(id));
+              }
+              
+              let msg = `Auto-scheduled ${validSessions.length} waitlist requests successfully!`;
+              if (conflicts.length > 0) {
+                  msg += `\n\nSkipped ${conflicts.length} requests due to conflicts.`;
+              }
+              msg += `\n\nReasoning:\n${result.reasoningTrace}`;
+              showAlert(msg);
+          } else {
+              showAlert(`AI suggested ${result.scheduledSessions.length} sessions, but all had conflicts with existing schedule.\n\nReasoning:\n${result.reasoningTrace}`);
+          }
+      } else {
+          showAlert("Could not auto-schedule any waitlist requests. Please check API key or try again.");
+      }
+  };
+
   const handleCopySession = (session: Session) => {
       setClipboard(session);
       if (viewMode === 'TIMELINE') {
@@ -261,6 +453,69 @@ const Schedule: React.FC<ScheduleProps> = ({
           />
       )}
 
+      {/* Bulk Reassign Modal */}
+      {isBulkReassignOpen && (
+          <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95">
+                  <div className="p-6 border-b border-stone-100 flex justify-between items-center">
+                      <h2 className="text-xl font-bold text-stone-900">Reassign {selectedSessionIds.size} Sessions</h2>
+                      <button onClick={() => setIsBulkReassignOpen(false)} className="text-stone-400 hover:text-stone-600"><X size={20}/></button>
+                  </div>
+                  <div className="p-6 space-y-4">
+                      <p className="text-sm text-stone-600">Select a staff member to reassign all selected sessions to.</p>
+                      <div className="space-y-2 max-h-60 overflow-y-auto">
+                          {staffList.map(staff => {
+                              // Check for conflicts
+                              let conflictCount = 0;
+                              const selectedSessions = sessions.filter(s => selectedSessionIds.has(s.id));
+                              const staffSessions = sessions.filter(s => s.staffId === staff.id && s.status !== SessionStatus.CANCELLED && !selectedSessionIds.has(s.id));
+                              
+                              for (const sel of selectedSessions) {
+                                  const pStart = new Date(sel.startTime);
+                                  const pEnd = new Date(pStart.getTime() + sel.durationMinutes * 60000);
+                                  for (const s of staffSessions) {
+                                      const sStart = new Date(s.startTime);
+                                      const sEnd = new Date(sStart.getTime() + s.durationMinutes * 60000);
+                                      if (pStart < sEnd && pEnd > sStart) {
+                                          conflictCount++;
+                                          break;
+                                      }
+                                  }
+                              }
+
+                              return (
+                                  <button 
+                                      key={staff.id}
+                                      onClick={() => {
+                                          const doReassign = () => {
+                                              setSessions(prev => prev.map(s => selectedSessionIds.has(s.id) ? { ...s, staffId: staff.id, status: SessionStatus.SCHEDULED } : s));
+                                              setSelectedSessionIds(new Set());
+                                              setIsBulkReassignOpen(false);
+                                              showAlert(`Successfully reassigned ${selectedSessionIds.size} sessions to ${staff.name}.`);
+                                          };
+                                          
+                                          if (conflictCount > 0) {
+                                              showConfirm(`Warning: ${staff.name} has ${conflictCount} scheduling conflicts. Proceed anyway?`, doReassign);
+                                          } else {
+                                              doReassign();
+                                          }
+                                      }}
+                                      className={`w-full text-left px-4 py-3 rounded-xl border transition-colors flex items-center justify-between ${conflictCount > 0 ? 'border-red-200 hover:border-red-300 hover:bg-red-50' : 'border-stone-200 hover:border-indigo-300 hover:bg-indigo-50'}`}
+                                  >
+                                      <div>
+                                          <span className="font-bold text-stone-800">{staff.name}</span>
+                                          {conflictCount > 0 && <span className="ml-2 text-xs font-bold text-red-600">({conflictCount} conflicts)</span>}
+                                      </div>
+                                      <span className="text-xs font-bold text-stone-500 bg-stone-100 px-2 py-1 rounded">{staff.role}</span>
+                                  </button>
+                              );
+                          })}
+                      </div>
+                  </div>
+              </div>
+          </div>
+      )}
+
       <div className="flex-1 p-6 overflow-y-auto flex flex-col h-full relative" onClick={() => setActiveMenuId(null)}>
         {/* Controls */}
         <div className={`transition-opacity duration-300 flex-shrink-0 ${clipboard ? 'opacity-25 pointer-events-none filter blur-[1px]' : 'opacity-100'}`}>
@@ -268,13 +523,48 @@ const Schedule: React.FC<ScheduleProps> = ({
                 {/* Row 1: Title & Main Action */}
                 <div className="flex justify-between items-center">
                     <h1 className="text-3xl font-bold text-stone-900">Schedule Prism</h1>
-                    <button 
-                        onClick={() => { setSessionToEdit(null); setPrefillData(null); setIsAddModalOpen(true); }} 
-                        className="flex items-center bg-stone-900 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-stone-800 transition-colors shadow-lg shadow-stone-200" 
-                        title="Schedule a new session"
-                    >
-                        <Plus size={18} className="mr-2" /> Add Session
-                    </button>
+                    <div className="flex space-x-3">
+                        {selectedSessionIds.size > 0 && (
+                            <div className="flex items-center space-x-2 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-1.5 animate-in fade-in slide-in-from-right-4">
+                                <span className="text-sm font-bold text-indigo-700">{selectedSessionIds.size} selected</span>
+                                <div className="w-px h-4 bg-indigo-200 mx-1"></div>
+                                <button 
+                                    onClick={() => {
+                                        showConfirm(`Cancel ${selectedSessionIds.size} sessions?`, () => {
+                                            setSessions(prev => prev.map(s => selectedSessionIds.has(s.id) ? { ...s, status: SessionStatus.CANCELLED, cancellationReason: CancellationReason.OTHER } : s));
+                                            setSelectedSessionIds(new Set());
+                                        });
+                                    }}
+                                    className="text-xs font-bold text-red-600 hover:text-red-800 px-2 py-1 rounded hover:bg-red-50 transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button 
+                                    onClick={() => setIsBulkReassignOpen(true)}
+                                    className="text-xs font-bold text-indigo-600 hover:text-indigo-800 px-2 py-1 rounded hover:bg-indigo-100 transition-colors"
+                                >
+                                    Reassign
+                                </button>
+                                <button 
+                                    onClick={() => {
+                                        const selectedSessions = sessions.filter(s => selectedSessionIds.has(s.id));
+                                        setOptimizerModalOpen(true);
+                                    }}
+                                    className="text-xs font-bold text-emerald-600 hover:text-emerald-800 px-2 py-1 rounded hover:bg-emerald-50 transition-colors flex items-center"
+                                >
+                                    <Sparkles size={12} className="mr-1" /> Smart Schedule
+                                </button>
+                                <button onClick={() => setSelectedSessionIds(new Set())} className="text-stone-400 hover:text-stone-600 ml-1"><X size={14}/></button>
+                            </div>
+                        )}
+                        <button 
+                            onClick={() => { setSessionToEdit(null); setPrefillData(null); setIsAddModalOpen(true); }} 
+                            className="flex items-center bg-stone-900 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-stone-800 transition-colors shadow-lg shadow-stone-200" 
+                            title="Schedule a new session"
+                        >
+                            <Plus size={18} className="mr-2" /> Add Session
+                        </button>
+                    </div>
                 </div>
 
                 {/* Row 2: Toolbar */}
@@ -372,21 +662,34 @@ const Schedule: React.FC<ScheduleProps> = ({
                             
                             <div className={`p-5 rounded-xl border-l-4 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md ${cardStyle} ${isGroup ? 'border-r-4 border-r-indigo-300' : ''} ${isSupervision ? 'border-2 border-amber-300 bg-amber-50' : ''}`}>
                                 <div className="flex justify-between items-start">
-                                <div>
-                                    <h3 className={`font-bold text-lg ${session.status === SessionStatus.CANCELLED && 'line-through'} flex items-center`}>
-                                        {getDisplayName(session.clientName)}
-                                        {isPrivacyMode && <EyeOff size={14} className="ml-2 text-stone-400"/>}
-                                        {isGroup && <span className="ml-2 text-[10px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded uppercase font-bold flex items-center"><Users size={12} className="mr-1"/> Group</span>}
-                                        {isSupervision && <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded uppercase font-bold">Supervision</span>}
-                                    </h3>
-                                    <div className="flex items-center text-sm mt-1 opacity-80">
-                                    <Clock size={14} className="mr-1" />
-                                    <span>{wallTime.displayTime} ({session.durationMinutes} min)</span>
-                                    <span className="mx-2">•</span>
-                                    <span>{staffMember?.name || 'Unknown Staff'}</span>
-                                    {session.status === SessionStatus.CANCELLED && <span className="ml-2 font-bold text-stone-500 uppercase text-xs">Cancelled ({session.cancellationReason || 'N/A'})</span>}
-                                    {isCompleted && <span className="ml-2 font-bold text-emerald-600 uppercase text-xs">Completed</span>}
-                                    {session.seriesId && <span className="ml-2 px-1.5 py-0.5 rounded bg-stone-200 text-stone-600 text-[10px] font-bold">RECURRING</span>}
+                                <div className="flex items-start">
+                                    <input 
+                                        type="checkbox" 
+                                        checked={selectedSessionIds.has(session.id)}
+                                        onChange={(e) => {
+                                            const newSet = new Set(selectedSessionIds);
+                                            if (e.target.checked) newSet.add(session.id);
+                                            else newSet.delete(session.id);
+                                            setSelectedSessionIds(newSet);
+                                        }}
+                                        className="mt-1.5 mr-3 w-4 h-4 text-indigo-600 rounded border-stone-300 focus:ring-indigo-500 cursor-pointer"
+                                    />
+                                    <div>
+                                        <h3 className={`font-bold text-lg ${session.status === SessionStatus.CANCELLED && 'line-through'} flex items-center`}>
+                                            {getDisplayName(session.clientName)}
+                                            {isPrivacyMode && <EyeOff size={14} className="ml-2 text-stone-400"/>}
+                                            {isGroup && <span className="ml-2 text-[10px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded uppercase font-bold flex items-center"><Users size={12} className="mr-1"/> Group</span>}
+                                            {isSupervision && <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded uppercase font-bold">Supervision</span>}
+                                        </h3>
+                                        <div className="flex items-center text-sm mt-1 opacity-80">
+                                        <Clock size={14} className="mr-1" />
+                                        <span>{wallTime.displayTime} ({session.durationMinutes} min)</span>
+                                        <span className="mx-2">•</span>
+                                        <span>{staffMember?.name || 'Unknown Staff'}</span>
+                                        {session.status === SessionStatus.CANCELLED && <span className="ml-2 font-bold text-stone-500 uppercase text-xs">Cancelled ({session.cancellationReason || 'N/A'})</span>}
+                                        {isCompleted && <span className="ml-2 font-bold text-emerald-600 uppercase text-xs">Completed</span>}
+                                        {session.seriesId && <span className="ml-2 px-1.5 py-0.5 rounded bg-stone-200 text-stone-600 text-[10px] font-bold">RECURRING</span>}
+                                        </div>
                                     </div>
                                 </div>
                                 
@@ -439,7 +742,7 @@ const Schedule: React.FC<ScheduleProps> = ({
                     sessions={sessions}
                     unavailability={unavailability}
                     staffList={filteredStaffList}
-                    selectedStaffId={selectedStaffId === 'ALL' ? staffList[0]?.id : selectedStaffId}
+                    selectedStaffId={selectedStaffId === 'ALL' ? undefined : selectedStaffId}
                     onSessionClick={handleReschedule}
                     onEmptySlotClick={handleEmptySlotClick}
                     onCopy={handleCopySession}
@@ -470,6 +773,23 @@ const Schedule: React.FC<ScheduleProps> = ({
                   <h3 className="font-bold text-stone-800 flex items-center"><List size={18} className="mr-2 text-indigo-500" /> Waitlist</h3>
                   <span className="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-0.5 rounded-full">{waitlist.length}</span>
               </div>
+              
+              {waitlist.length > 0 && (
+                  <div className="p-3 border-b border-stone-100 bg-white">
+                      <button 
+                          onClick={handleAutoScheduleWaitlist}
+                          disabled={isAutoScheduling}
+                          className="w-full py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-sm font-bold flex items-center justify-center transition-colors disabled:opacity-50"
+                      >
+                          {isAutoScheduling ? (
+                              <span className="flex items-center"><Sparkles size={16} className="mr-2 animate-pulse" /> Scheduling...</span>
+                          ) : (
+                              <span className="flex items-center"><Sparkles size={16} className="mr-2" /> Auto-Schedule All</span>
+                          )}
+                      </button>
+                  </div>
+              )}
+
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                   {waitlist.length === 0 ? (
                       <div className="text-center text-stone-400 py-8 text-sm italic">Waitlist empty</div>
@@ -550,8 +870,34 @@ const Schedule: React.FC<ScheduleProps> = ({
       <RouteOptimizerModal 
         isOpen={optimizerModalOpen}
         onClose={() => setOptimizerModalOpen(false)}
-        sessions={filteredSessions}
+        sessions={selectedSessionIds.size > 0 ? sessions.filter(s => selectedSessionIds.has(s.id)) : filteredSessions}
         onApplyOptimization={handleOptimizationApply}
+      />
+
+      <CustomAlert 
+          isOpen={alertMessage !== null} 
+          message={alertMessage || ''} 
+          onClose={() => setAlertMessage(null)} 
+      />
+      
+      <CustomConfirm 
+          isOpen={confirmConfig !== null} 
+          message={confirmConfig?.message || ''} 
+          onConfirm={() => {
+              if (confirmConfig) confirmConfig.onConfirm();
+              setConfirmConfig(null);
+          }} 
+          onCancel={() => setConfirmConfig(null)} 
+      />
+
+      <CustomPrompt
+          isOpen={promptConfig !== null}
+          message={promptConfig?.message || ''}
+          defaultValue={promptConfig?.defaultValue || ''}
+          onSubmit={(val) => {
+              if (promptConfig) promptConfig.onSubmit(val);
+          }}
+          onCancel={() => setPromptConfig(null)}
       />
     </div>
   );

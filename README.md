@@ -1,20 +1,29 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Kindred
 
-# Run and deploy your AI Studio app
+Kindred is an offline-first, burnout-aware ABA (Applied Behavior Analysis) practice management system. It is designed to streamline clinical data collection, intelligent scheduling, and ensure billing integrity through ambient checks.
 
-This contains everything you need to run your app locally.
+## Key Features
 
-View your app in AI Studio: https://ai.studio/apps/26129064-2dd9-4c16-b9d6-55729fe8c9db
+- **Clinical Data Collection**: Efficiently track client progress and behavior data.
+- **Intelligent Scheduling**: Optimize staff schedules to balance workload and reduce burnout.
+- **Burnout Awareness**: Monitor staff burnout risk scores to support team well-being.
+- **Billing Integrity**: Ambient checks to ensure accurate and compliant billing.
+- **Offline-First**: Reliable performance even in environments with limited connectivity.
 
-## Run Locally
+## Technology Stack
 
-**Prerequisites:**  Node.js
+- **Frontend**: React, TypeScript, Tailwind CSS
+- **State Management**: React Hooks
+- **Data Visualization**: Recharts
+- **Icons**: Lucide React
+- **Build Tool**: Vite
 
+## Getting Started
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+1. Clone the repository.
+2. Install dependencies: `npm install`
+3. Start the development server: `npm run dev`
+
+## Deployment
+
+This application is designed to be deployed as a full-stack application using Node.js and Vite.

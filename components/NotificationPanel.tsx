@@ -1,6 +1,6 @@
 
-import React from 'react';
-import { X, Bell, AlertTriangle, ShieldAlert, HeartPulse, FileText, CheckCircle2, ChevronRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Bell, AlertTriangle, ShieldAlert, HeartPulse, FileText, CheckCircle2, ChevronRight, Check, Trash2 } from 'lucide-react';
 import { Notification } from '../types';
 
 interface NotificationPanelProps {
@@ -8,9 +8,13 @@ interface NotificationPanelProps {
   onClose: () => void;
   notifications: Notification[];
   onNotificationClick: (notification: Notification) => void;
+  onMarkAllAsRead: () => void;
+  onClearAll: () => void;
 }
 
-const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, onClose, notifications, onNotificationClick }) => {
+const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, onClose, notifications, onNotificationClick, onMarkAllAsRead, onClearAll }) => {
+  const [filter, setFilter] = useState<'ALL' | 'UNREAD'>('ALL');
+
   if (!isOpen) return null;
 
   const getIcon = (type: Notification['type'], category: Notification['category']) => {
@@ -35,6 +39,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, onClose, 
   };
 
   const unreadCount = notifications.filter(n => !n.isRead).length;
+  const filteredNotifications = notifications.filter(n => filter === 'ALL' || !n.isRead);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -58,13 +63,49 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ isOpen, onClose, 
           </button>
         </div>
 
+        <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between bg-white">
+          <div className="flex space-x-2">
+            <button 
+              onClick={() => setFilter('ALL')}
+              className={`px-3 py-1 text-xs font-bold rounded-full transition-colors ${filter === 'ALL' ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}
+            >
+              All
+            </button>
+            <button 
+              onClick={() => setFilter('UNREAD')}
+              className={`px-3 py-1 text-xs font-bold rounded-full transition-colors ${filter === 'UNREAD' ? 'bg-stone-800 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}
+            >
+              Unread
+            </button>
+          </div>
+          <div className="flex space-x-2">
+            <button 
+              onClick={onMarkAllAsRead}
+              disabled={unreadCount === 0}
+              className="p-1.5 text-stone-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Mark all as read"
+            >
+              <Check size={16} />
+            </button>
+            <button 
+              onClick={onClearAll}
+              disabled={notifications.length === 0}
+              className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Clear all notifications"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-stone-50/30">
-          {notifications.length === 0 ? (
-            <div className="text-center py-10 text-stone-400">
-              <p>No new notifications</p>
+          {filteredNotifications.length === 0 ? (
+            <div className="text-center py-10 text-stone-400 flex flex-col items-center">
+              <Bell size={32} className="mb-3 text-stone-300" />
+              <p className="font-medium text-sm">No {filter === 'UNREAD' ? 'unread' : ''} notifications</p>
             </div>
           ) : (
-            notifications.map(notification => (
+            filteredNotifications.map(notification => (
               <div 
                 key={notification.id} 
                 onClick={() => onNotificationClick(notification)}

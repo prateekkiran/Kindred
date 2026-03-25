@@ -90,7 +90,7 @@ const Compliance: React.FC<ComplianceProps> = ({ authorizations, evvLogs, onRene
       {activeTab === 'auths' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
           {authorizations.map((auth) => {
-            const utilizationPercent = Math.round((auth.usedHours / auth.totalHours) * 100);
+            const utilizationPercent = auth.totalHours > 0 ? Math.round((auth.usedHours / auth.totalHours) * 100) : 0;
             return (
               <div key={auth.id} className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group">
                 <div className="flex justify-between items-start mb-4">

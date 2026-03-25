@@ -1,6 +1,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
-import { GoogleGenAI, LiveServerMessage, Modality, Type, FunctionDeclaration, LiveSession } from '@google/genai';
+import { GoogleGenAI, LiveServerMessage, Modality, Type, FunctionDeclaration } from '@google/genai';
 import { Mic, MicOff, Volume2, Activity, Zap, X, BrainCircuit, Waves, RefreshCw, AlertTriangle } from 'lucide-react';
 import { Session, TrialResponse } from '../types';
 import { arrayBufferToBase64, base64ToUint8Array, decodeAudioData, float32ToInt16 } from '../services/liveAudioUtils';
@@ -25,7 +25,7 @@ const LiveSessionAssistant: React.FC<LiveSessionAssistantProps> = ({ session, on
   const audioContextRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const sessionPromiseRef = useRef<Promise<LiveSession> | null>(null);
+  const sessionPromiseRef = useRef<Promise<any> | null>(null);
   
   // Audio Playback
   const nextStartTimeRef = useRef<number>(0);

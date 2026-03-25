@@ -1,4 +1,6 @@
 
+/// <reference types="vite/client" />
+
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 // Credentials provided by user
@@ -14,7 +16,16 @@ export const getSupabase = (): SupabaseClient | null => {
     return null;
   }
 
+  // Check if URL is localhost - this won't work in the cloud preview
+  if (SUPABASE_URL.includes('localhost') || SUPABASE_URL.includes('127.0.0.1')) {
+    console.warn("Supabase URL is set to localhost. This will not work in the cloud preview environment.");
+    return null;
+  }
+
   try {
+    // Basic URL validation
+    new URL(SUPABASE_URL);
+    
     supabaseInstance = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: {
         persistSession: true,
@@ -23,7 +34,7 @@ export const getSupabase = (): SupabaseClient | null => {
     });
     return supabaseInstance;
   } catch (error) {
-    console.error("Failed to initialize Supabase client:", error);
+    console.error("Failed to initialize Supabase client (Invalid URL?):", error);
     return null;
   }
 };

@@ -4,6 +4,22 @@ import { Session, SignatureDetails } from '../types';
 import { CheckCircle2, PenTool, Calendar, ChevronRight, ChevronLeft, ShieldCheck, UserCheck, User, MapPin, Clock, Smartphone, Tag, FileWarning, LocateFixed } from 'lucide-react';
 import SessionNoteBuilder from './SessionNoteBuilder';
 import { generateSessionNote } from '../services/geminiService';
+import { AlertTriangle } from 'lucide-react';
+
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
 
 interface SessionCheckoutWizardProps {
   session: Session;
@@ -27,6 +43,9 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
 
   const [nextApptConfirmed, setNextApptConfirmed] = useState(false);
   const [isSigningStaff, setIsSigningStaff] = useState(false);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+
+  const showAlert = (msg: string) => setAlertMessage(msg);
   
   // Note Generation State
   const [isGeneratingNote, setIsGeneratingNote] = useState(false);
@@ -79,7 +98,7 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
       if (role === 'STAFF') setIsSigningStaff(true);
       
       if (!('geolocation' in navigator)) {
-          alert("Geolocation is not supported by your browser. EVV requires location access.");
+          showAlert("Geolocation is not supported by your browser. EVV requires location access.");
           setIsSigningStaff(false);
           return;
       }
@@ -115,7 +134,7 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
               else if (error.code === error.POSITION_UNAVAILABLE) msg = "Location unavailable.";
               else if (error.code === error.TIMEOUT) msg = "Location request timed out.";
               
-              alert(msg + " EVV compliance requires location tagging.");
+              showAlert(msg + " EVV compliance requires location tagging.");
               setIsSigningStaff(false);
           },
           { 
@@ -456,6 +475,12 @@ const SessionCheckoutWizard: React.FC<SessionCheckoutWizardProps> = ({ session, 
             )}
         </div>
       </div>
+      
+      <CustomAlert 
+          isOpen={alertMessage !== null} 
+          message={alertMessage || ''} 
+          onClose={() => setAlertMessage(null)} 
+      />
     </div>
   );
 };

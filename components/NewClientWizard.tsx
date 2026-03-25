@@ -1,10 +1,25 @@
 
 import React, { useState } from 'react';
-import { X, ChevronRight, ChevronLeft, Check, User, Shield, Calendar, Activity, Building2, Users, MapPin, Mail, Phone, Plus } from 'lucide-react';
+import { X, ChevronRight, ChevronLeft, Check, User, Shield, Calendar, Activity, Building2, Users, MapPin, Mail, Phone, Plus, AlertTriangle } from 'lucide-react';
 import { Client, Authorization, Payer, Office } from '../types';
 import { AvatarSelector } from './AvatarSelector';
 import PayerModal from './PayerModal';
 import { logAuditAction } from '../services/securityService';
+
+const CustomAlert = ({ isOpen, message, onClose }: { isOpen: boolean, message: string, onClose: () => void }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 p-6 text-center">
+                <div className="mx-auto w-12 h-12 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-4">
+                    <AlertTriangle size={24} />
+                </div>
+                <p className="text-stone-800 font-medium mb-6 whitespace-pre-wrap">{message}</p>
+                <button onClick={onClose} className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700">OK</button>
+            </div>
+        </div>
+    );
+};
 
 interface NewClientWizardProps {
   isOpen: boolean;
@@ -27,6 +42,9 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({
 }) => {
   const [step, setStep] = useState<Step>('DEMOGRAPHICS');
   const [isPayerModalOpen, setIsPayerModalOpen] = useState(false);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+
+  const showAlert = (msg: string) => setAlertMessage(msg);
   
   const [formData, setFormData] = useState<Partial<Client>>({
     name: '',
@@ -68,26 +86,49 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({
     else if (step === 'REVIEW') setStep('FUNDING');
   };
 
-  const handleSubmit = async () => {
+    const generateUUID = () => {
+        if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+            return crypto.randomUUID();
+        }
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+            const r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+            return v.toString(16);
+        });
+    };
+
+    const handleSubmit = async () => {
     if (!formData.name || !formData.payerName) {
-        // In a real app, use a toast or error state. For now, alert is fine or just return.
-        // But better to show visual feedback.
-        alert("Please complete all required fields (Name, Payer).");
+        showAlert("Please complete all required fields (Name, Payer).");
         return;
     }
 
-    const newClientId = Math.random().toString(36).substr(2, 9);
+    const newClientId = generateUUID();
+    const newPolicyId = generateUUID();
+    const newAuthId = generateUUID();
     
-    // 1. Create Client Object
+    // 1. Create Policy Object
+    const selectedPayerObj = payers.find(p => p.name === formData.payerName);
+    const newPolicy = {
+        id: newPolicyId,
+        payerId: selectedPayerObj?.id || 'manual-payer',
+        payerName: formData.payerName,
+        memberId: authDetails.memberId || 'PENDING',
+        relationship: 'PRIMARY',
+        startDate: authDetails.startDate,
+        status: 'ACTIVE'
+    };
+
+    // 2. Create Client Object
     const newClient = {
       ...formData,
       id: newClientId,
-      usedHours: 0
+      usedHours: 0,
+      policies: [newPolicy]
     } as Client;
 
-    // 2. Create Linked Authorization Object
+    // 3. Create Linked Authorization Object
     const newAuth: Authorization = {
-        id: Math.random().toString(36).substr(2, 9),
+        id: newAuthId,
         clientId: newClientId,
         clientName: formData.name || 'Unknown',
         payer: formData.payerName || 'Private',
@@ -362,6 +403,12 @@ const NewClientWizard: React.FC<NewClientWizardProps> = ({
           onClose={() => setIsPayerModalOpen(false)}
           onSave={handleNewPayer}
           offices={offices}
+      />
+
+      <CustomAlert 
+          isOpen={alertMessage !== null} 
+          message={alertMessage || ''} 
+          onClose={() => setAlertMessage(null)} 
       />
     </div>
   );
